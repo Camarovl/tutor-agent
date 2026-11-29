@@ -29,3 +29,6 @@ Thumbs.db
 *.log
 tmp/
 .commit-msg.txt
+
+# 临时提交信息文件（不要入库）
+.cm

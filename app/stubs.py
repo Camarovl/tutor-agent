@@ -1,14 +1,13 @@
-"""桩函数 + 真实现门面 —— 队友代码未就绪时，先把界面跑起来。
+"""桩函数 + 真实实现统一入口 —— 其他模块代码未就绪时，先把界面跑起来。
 
-维护人：D。契约：docs/interfaces.md（桩的范围见第九节）。
 
 本文件有两个角色，别混在一起看
 ------------------------------------------------------------
-1) 门面（facade）
+1) 统一入口（facade）
    界面只写 `from app import stubs as backend`，然后 `backend.answer(...)`。
-   这里的每个函数先找真实现（app.qa / app.intake / app.profile /
+   这里的每个函数先找真实实现（app.qa / app.intake / app.profile /
    app.knowledge / app.db）：导入成功就转发，导入失败才回落到桩。
-   队友的模块一进 main，界面自动用真数据，`streamlit_app.py` 一行都不用改。
+   其他模块的模块一进 main，界面自动用真数据，`streamlit_app.py` 一行都不用改。
 
    🔴 只吞「导入失败」（ImportError / 函数不存在），
       真模块存在但运行时抛异常照常向上抛 —— 否则真实 bug 会被伪装成
@@ -16,7 +15,7 @@
 
 2) 桩（stub）
    返回形状必须与契约完全一致：11 个列名、6 个键、IntakeDraft 的字段。
-   桩写错形状的代价是将来换真实现时界面炸在 KeyError 上，
+   桩写错形状的代价是将来换真实实现时界面炸在 KeyError 上，
    而根因是「当初桩没照契约造」，很难查。
 
 分层约束：本文件不发网络请求、不写 SQL。
@@ -89,12 +88,12 @@ STYLES = ["简洁", "详细"]
 
 
 # ============================================================
-# 运行模式与失败记录 —— 让「门面静默回落」变成看得见
+# 运行模式与失败记录 —— 让「统一入口静默回落」变成看得见
 # ============================================================
 #: 只读这一个环境变量，不碰 .env、不读密钥。
-#:   auto（默认）：能导入就用真实现
+#:   auto（默认）：能导入就用真实实现
 #:   stub       ：全部强制用桩 —— 演示时没配 API Key 也不报错
-#:   real       ：全部必须是真实现，缺一个就在页面顶部报错（交付前自查）
+#:   real       ：全部必须是真实实现，缺一个就在页面顶部报错（交付前自查）
 def _check_modes() -> str:
     """读取并校验 TUTOR_BACKEND。非法值不抛异常（否则整页白屏），只警告并回落 auto。"""
     raw = os.environ.get("TUTOR_BACKEND", "auto")
@@ -117,18 +116,18 @@ _FAILURES: dict[str, str] = {}
 
 
 # ============================================================
-# 门面：找真实现
+# 统一入口：找真实实现
 # ============================================================
 def _real(module_name: str, func_name: str):
-    """取真实现；模块还不存在、或取不到函数时返回 None。
+    """取真实实现；模块还不存在、或取不到函数时返回 None。
 
     三种情况要分清楚，因为处理方式完全不同：
-      ① 模块文件还没写        → 正常（队友还没开工），不记录，回落桩
+      ① 模块文件还没写        → 正常（其他模块还没开工），不记录，回落桩
       ② 模块存在但导入就炸     → 异常，记录原因（ImportError、语法错误、顶层代码抛异常都算）
       ③ 模块能导入但没有这个函数 → 异常（签名/名字对不上），记录原因
 
     🔴 这里兜的只是「导入」这一步，以及取函数那一步。
-       真实现的**运行期**异常（调用时抛的）一个字都不接，照常向上抛 ——
+       真实实现的**运行期**异常（调用时抛的）一个字都不接，照常向上抛 ——
        否则模型 401、SQL 写错也会被伪装成「桩在跑」，排障会往完全错误的方向找。
 
     ⚠️ ② 用 `except Exception` 而不是只 `except ImportError`：语法错误（SyntaxError）、
@@ -168,7 +167,7 @@ def _spec_exists(module_name: str) -> bool:
         return True  # 判定不了「没写」，就按「在但接不上」记录，宁可多报也不漏报
 
 
-#: 哪些函数归谁实现 —— 侧边栏据此显示「真 / 桩」，第 5 步同步契约第九节清单也靠它
+#: 哪些函数归谁实现 —— 侧边栏据此显示「真 / 桩」，
 _FACADE = {
     "answer": ("app.qa", "answer"),
     "mastery_table": ("app.profile", "mastery_table"),
@@ -188,7 +187,7 @@ _FACADE = {
 
 
 def sources() -> dict[str, str]:
-    """每个函数当前是走真实现（real）还是桩（stub）。
+    """每个函数当前是走真实实现（real）还是桩（stub）。
 
     ⚠️ 返回格式固定为 {函数名: "real" | "stub"}，界面靠它判断，别改。
     """
@@ -201,7 +200,7 @@ def sources() -> dict[str, str]:
 def problems() -> dict[str, str]:
     """只返回「模块已存在但接不上」的项：函数名 → 原因。
 
-    正常的「队友还没写」不会出现在这里 —— 那种情况没有排查价值，
+    正常的「其他模块还没写」不会出现在这里 —— 那种情况没有排查价值，
     混进来只会让人每天看见一片红，最后谁都懒得看。
 
     🔴 先调一次 sources()：_FAILURES 是在 _real() 里写的，只读不触发的话，
@@ -218,10 +217,10 @@ def problems() -> dict[str, str]:
 
 
 def summary() -> str:
-    """一行汇总，形如「真 9 / 桩 4（其中 1 个异常）」；异常为 0 时不显示后半句。"""
+    """一行汇总，形如「真实实现 9 / 示例实现 4（其中 1 个异常）」；异常为 0 时不显示后半句。"""
     status = sources()
     real = sum(1 for kind in status.values() if kind == "real")
-    text = f"真 {real} / 桩 {len(status) - real}"
+    text = f"真实实现 {real} / 示例实现 {len(status) - real}"
     bad = len(problems())
     if bad:
         text += f"（其中 {bad} 个异常）"
@@ -231,12 +230,12 @@ def summary() -> str:
 
 
 def mode() -> str:
-    """当前门面模式：auto / stub / real（界面用来判断要不要做严格自查）。"""
+    """当前统一入口模式：auto / stub / real（界面用来判断要不要做严格自查）。"""
     return _MODE
 
 
 def facade() -> dict[str, str]:
-    """函数名 → 真实现所在模块。只读拷贝，供界面显示「归谁实现」。"""
+    """函数名 → 真实实现所在模块。只读拷贝，供界面显示「归谁实现」。"""
     return {name: module for name, (module, _func) in _FACADE.items()}
 
 
@@ -261,8 +260,8 @@ def db_ready() -> bool:
 # ============================================================
 @dataclass
 class IntakeDraft:
-    """识别结果。B 的 app/intake.py 落地后，界面照旧调 backend.analyze_text()，
-    只是这个类会改成从 app.intake 导入（门面吃掉差异，界面不动）。"""
+    """识别结果。app/intake.py 就绪后界面照旧调 backend.analyze_text()，
+    只是这个类会改成从 app.intake 导入（统一入口吃掉差异，界面不动）。"""
 
     question_text: str = ""
     student_answer: str = ""
@@ -282,7 +281,7 @@ class IntakeDraft:
 # ① 问答
 # ============================================================
 def answer(question: str, subject: str = "高等数学", style: str = "简洁", history=None) -> str:
-    """功能①的入口。真实现归 B（app/qa.py），签名见契约第四节。"""
+    """功能①的入口。实现位于 app/qa.py，签名见契约第四节。"""
     real = _real("app.qa", "answer")
     if real is not None:
         return real(question, subject, style, history=history)
@@ -316,7 +315,7 @@ def _stub_answer(question: str, subject: str, style: str) -> str:
 # ③ 掌握度（返回形状是硬契约）
 # ============================================================
 def mastery_table() -> pd.DataFrame:
-    """功能③的核心表。真实现归 C₂（app/profile.py），列名归 C₁ 定死。"""
+    """功能③的核心表。实现位于 app/profile.py，列名与顺序固定。"""
     real = _real("app.profile", "mastery_table")
     if real is not None:
         return real()
@@ -324,7 +323,7 @@ def mastery_table() -> pd.DataFrame:
 
 
 def summary_text() -> dict:
-    """界面顶部指标卡的数据源。真实现归 C₂。"""
+    """界面顶部指标卡的数据源。实现位于对应模块。"""
     real = _real("app.profile", "summary_text")
     if real is not None:
         return real()
@@ -387,7 +386,7 @@ _STUB_MASTERY_ROWS = [
 # ② 错题录入
 # ============================================================
 def analyze_text(question_text: str, student_answer: str = "", correct_answer: str = "") -> IntakeDraft:
-    """手输路径。真实现归 B（app/intake.py）。"""
+    """手输路径。实现位于 app/intake.py。"""
     real = _real("app.intake", "analyze_text")
     if real is not None:
         return real(question_text, student_answer, correct_answer)
@@ -395,7 +394,7 @@ def analyze_text(question_text: str, student_answer: str = "", correct_answer: s
 
 
 def analyze_image(image_bytes: bytes, extra_note: str = "") -> IntakeDraft:
-    """拍照路径。真实现归 B；Day5 结论若是不支持图片，这条路径会降级成手输。"""
+    """拍照路径。实现位于对应模块；Day5 结论若是不支持图片，这条路径会降级成手输。"""
     real = _real("app.intake", "analyze_image")
     if real is not None:
         return real(image_bytes, extra_note=extra_note)
@@ -435,7 +434,7 @@ def _stub_draft(q: str, s: str, c: str, source: str) -> IntakeDraft:
 
 
 def commit(draft, image_path: str | None = None) -> int:
-    """用户确认后才落库的唯一入口。真实现归 B（app/intake.py）。
+    """用户确认后才落库的唯一入口。实现位于 app/intake.py。
 
     🔴 示例模式不写数据库，而且**必须报错**而不是返回 0。
        返回 0 会让界面显示「已入库：错题 #0」，比不写更糟 ——
@@ -451,10 +450,10 @@ def commit(draft, image_path: str | None = None) -> int:
 # ④ 针对性练习
 # ============================================================
 def build_practice_session(count: int = 3, exclude_ids: list[str] | None = None):
-    """按薄弱点出题，返回 (题目列表, 来源说明)。真实现归 C₂。
+    """按薄弱点出题，返回 (题目列表, 来源说明)。实现位于对应模块。
 
     exclude_ids：上一轮做过的题目 id，选池时优先给新题。
-    ⚠️ 门面必须把参数转发给真实现 —— 只传 count 会丢掉轮转能力，
+    ⚠️ 统一入口必须把参数转发给真实实现 —— 只传 count 会丢掉轮转能力，
        界面看起来就是「点两次拿到同一批题」。
     """
     real = _real("app.profile", "build_practice_session")
@@ -462,14 +461,14 @@ def build_practice_session(count: int = 3, exclude_ids: list[str] | None = None)
         if exclude_ids:
             try:
                 return real(count, exclude_ids=exclude_ids)
-            except TypeError:  # 真实现还是旧签名时退回，别让页面崩
+            except TypeError:  # 真实实现还是旧签名时退回，别让页面崩
                 return real(count)
         return real(count)
     return _STUB_PRACTICE_ITEMS[: max(1, int(count))], "本次来自薄弱知识点"
 
 
 def grade(item: dict, user_answer) -> bool:
-    """判分（纯函数，不读库不联网）。真实现归 C₂。"""
+    """判分（纯函数，不读库不联网）。实现位于对应模块。"""
     real = _real("app.profile", "grade")
     if real is not None:
         return real(item, user_answer)
@@ -477,7 +476,7 @@ def grade(item: dict, user_answer) -> bool:
 
 
 def record_result(items: list, answers) -> list[bool]:
-    """判分 + 回写练习记录。真实现归 C₂。"""
+    """判分 + 回写练习记录。实现位于对应模块。"""
     real = _real("app.profile", "record_result")
     if real is not None:
         return real(items, answers)
@@ -538,7 +537,7 @@ _STUB_PRACTICE_ITEMS = [
 # 模型配置状态 —— 读环境变量，不联网
 # ============================================================
 def is_configured() -> bool:
-    """三项必填变量是否齐全。真实现归 B（llm_client.is_configured）。"""
+    """三项必填变量是否齐全。实现位于对应模块（llm_client.is_configured）。"""
     return not missing_config_keys()
 
 
@@ -551,8 +550,8 @@ def missing_config_keys() -> list[str]:
 def _load_dotenv_if_possible() -> None:
     """桩阶段顺手读一下 .env，好让侧边栏状态与真实配置一致。
 
-    正式实现由 B 的 llm_client.py 负责加载 .env；这里不重复造轮子，
-    只是为了第 4 步能看到「配没配」。
+    正式实现由 app/llm_client.py 负责加载 .env；这里不重复实现，
+    只是为了
     """
     try:
         from dotenv import load_dotenv
@@ -564,7 +563,7 @@ def _load_dotenv_if_possible() -> None:
 
 
 # ============================================================
-# 数据层的小转发（这些现在就是真的，C₁ 已进 main）
+# 数据层的小转发（db.py 已实现，这里只是转发）
 # ============================================================
 def all_knowledge_points() -> list[dict]:
     """现有全部知识点，供「涉及知识点」下拉框使用（只列已有的，不许自由输入）。"""
@@ -579,7 +578,7 @@ def chapter_candidates() -> list[dict]:
 
 
 def recent_wrong_questions(limit: int = 20) -> list[dict]:
-    """最近录入的错题。C₁ 的 db.py 已实现，这里只是转发。"""
+    """最近录入的错题。db.py 已实现，这里只是转发。"""
     real = _real("app.db", "recent_wrong_questions")
     return real(limit) if real is not None else []
 
@@ -587,7 +586,7 @@ def recent_wrong_questions(limit: int = 20) -> list[dict]:
 def delete_wrong_question(wq_id: int) -> bool:
     """删除一道错题（连带它的知识点挂载，不动知识点本身）。
 
-    真实现归 C₁（app/db.py）。桩返回 False —— 不假装删掉了，
+    实现位于 app/db.py。桩返回 False —— 不假装删掉了，
     否则界面会提示"已删除"但数据还在，比报错更糟。
     """
     real = _real("app.db", "delete_wrong_question")

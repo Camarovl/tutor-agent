@@ -1,6 +1,5 @@
 ﻿"""功能② 错题录入与归类 —— 模型抽取 → 人工确认 → 落库。
 
-维护人：B
 契约：docs/interfaces.md 第五节
 
 三条硬性约定：
@@ -22,7 +21,7 @@ from typing import Any, Callable
 
 from app import db, knowledge, llm_client, prompts
 
-#: C₂ 的校验器（已随 main 落地）。导入失败不影响本模块可用性 ——
+#: app/schemas.py 的校验器（已随 main 落地）。导入失败不影响本模块可用性 ——
 #: 退回到本文件的 _build_validator() 兜底，两条路径规则一致（见契约第六节）。
 try:
     from app.schemas import make_intake_validator as _schemas_make_intake_validator
@@ -122,9 +121,9 @@ def _degraded(reason: str, source: str = "text", *, looks_correct: bool = False)
 # ============================================================
 # 校验器
 # ============================================================
-#: C₂ 的 app/schemas.py 已随 main 落地，默认走它的 make_intake_validator。
+#: app/schemas.py 已就位，默认走它的 make_intake_validator。
 #: 本文件的 _build_validator() 只在「schemas 导入失败」或「构造时读不到章节/知识点」时兜底。
-#: ⚠️ 两条路径的规则必须一致（契约第六节拦截项）；C₂ 的版本要求 solution_steps 非空即可，
+#: ⚠️ 两条路径的规则必须一致（契约第六节拦截项）；校验器的版本要求 solution_steps 非空即可，
 #:    本文件兜底版要求 ≥2 步 —— 更严，但只在兜底时生效，不影响正常路径。
 
 
@@ -132,7 +131,7 @@ def _make_validator(
     allowed_kp_ids: set[str],
     allowed_chapter_ids: set[str],
 ) -> Callable[[dict], str | None]:
-    """优先用 C₂ 的校验器；构造失败（库未建等）就退回本地兜底。"""
+    """优先用 app/schemas.py 的校验器；构造失败（库未建等）就退回本地兜底。"""
     if _schemas_make_intake_validator is not None:
         try:
             return _schemas_make_intake_validator(sorted(allowed_kp_ids))

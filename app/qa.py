@@ -1,6 +1,5 @@
 """功能① 知识点问答 —— 检索本地知识点 → 拼提示词 → 调模型 → 返回 markdown。
 
-维护人：B
 契约：docs/interfaces.md 第四节
 
 分层：本文件发请求一律经 app/llm_client.py；数据一律经 app/knowledge.py；

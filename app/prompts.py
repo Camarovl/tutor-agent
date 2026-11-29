@@ -1,6 +1,5 @@
 """所有提示词集中在这里 —— 纯字符串常量 + 拼装函数。
 
-维护人：B
 
 三条硬约束（见 app/README.md 与 AGENTS.md 第四条第 8 项）：
 - 不发网络请求：那是 app/llm_client.py 的事

@@ -1,6 +1,5 @@
 """界面入口 —— 学习辅导 AI 助教 · 高等数学（Streamlit）。
 
-维护人：D。契约：docs/interfaces.md 第八节。
 
 三条硬规矩（本文件的自查口径，改代码前先看这三条）
 ------------------------------------------------------------
@@ -14,7 +13,7 @@
 ------------------------------------------------------------
 正常：只给「使用者」看的东西 —— 章节 / 知识点 / 错题 / 讲解风格、
       业务提示、可自救的下一步。
-调试（TUTOR_DEBUG=1）：把开发期信息放回来 —— 门面接入比例、逐函数状态、
+调试（TUTOR_DEBUG=1）：显示模块接入状态、逐函数状态、
       模型配置缺项、契约守卫报错、异常原文。
 判断标准：这句话是在告诉使用者当前状态，还是在给开发者指路？后者归调试。
 """
@@ -36,7 +35,7 @@ from app import ui_theme
 
 SUBJECT = "高等数学"
 
-#: 调试开关：默认关闭。开启后显示门面状态、模型配置缺项、异常原文等开发信息。
+#: 调试开关：默认关闭。开启后显示模块接入状态、模型配置缺项、异常原文等调试信息。
 _DEBUG = os.environ.get("TUTOR_DEBUG", "").strip().lower() in {"1", "true", "yes", "on"}
 
 #: 后端异常/说明串里这些片段属于「开发者信息」，非调试模式要过滤掉。
@@ -207,7 +206,7 @@ def _hero() -> None:
 
 
 def _facade_state() -> tuple[dict[str, str], dict[str, str], str, str]:
-    """读门面状态，返回 (逐函数状态, 异常项, 一行汇总, 读取失败原因)。仅调试用。"""
+    """读模块接入状态，返回 (逐函数状态, 异常项, 一行汇总, 读取失败原因)。仅调试用。"""
     try:
         status = backend.sources()
         bad = backend.problems()
@@ -220,7 +219,7 @@ def _facade_state() -> tuple[dict[str, str], dict[str, str], str, str]:
 def _status_strip() -> None:
     """一行状态：章节 / 知识点 / 错题 / 讲解风格（使用者需要的数字）。
 
-    门面接入比例与异常明细属于开发信息，只在 TUTOR_DEBUG 下追加。
+    接入比例与异常明细属于调试信息，只在 TUTOR_DEBUG 下追加。
     """
     ready = backend.db_ready()
     try:
@@ -243,7 +242,7 @@ def _status_strip() -> None:
 
     status, bad, ratio, read_error = _facade_state()
     if read_error:
-        st.error("**门面状态读不出来**：" + read_error)
+        st.error("**模块状态读不出来**：" + read_error)
         return
     bits.append(f"◈ 接入 **{ratio}**")
     if bad:
@@ -252,7 +251,7 @@ def _status_strip() -> None:
 
     if bad:
         st.error(
-            "**门面接入异常**：这些函数本该走真实现，但导入或取函数失败，已回落桩 ——\n\n"
+            "**模块接入异常**：这些函数本该走真实实现，但导入或取函数失败，已回落到示例实现 ——\n\n"
             + "\n".join(f"- `{name}`：{reason}" for name, reason in bad.items())
         )
 
@@ -263,7 +262,7 @@ def _status_strip() -> None:
                 [
                     {
                         "函数": name,
-                        "当前": "✅ 真实现" if kind == "real" else "🧪 桩",
+                        "当前": "✅ 真实实现" if kind == "real" else "🧪 示例实现",
                         "实现模块": owners.get(name, "—"),
                         "异常原因": bad.get(name, ""),
                     }
@@ -312,7 +311,7 @@ def _sidebar() -> None:
 
         if _DEBUG:
             st.divider()
-            st.caption("门面接入状态")
+            st.caption("模块接入状态")
             side_status, side_bad, side_ratio, side_error = _facade_state()
             if side_error:
                 st.error("接入状态读取失败：" + side_error)
@@ -328,7 +327,7 @@ def _sidebar() -> None:
                             + f"{name}（{kind}）"
                             + (f" · ❌ {reason}" if reason else "")
                         )
-            st.caption("🧪 = 桩，✅ = 真实现，❌ = 模块在但接不上")
+            st.caption("🧪 = 示例实现，✅ = 真实实现，❌ = 模块在但接不上")
 
         with st.expander("📐 公式速查", expanded=False):
             st.latex(r"\lim_{x\to 0}\frac{\sin x}{x}=1")
@@ -400,7 +399,7 @@ def _tab_qa() -> None:
         else:
             reply = "这次没能拿到回答，请稍后重试或换个问法。"
 
-    # 来源标记说的是「这一条回答是谁给的」，不是「门面现在接的是谁」。
+    # 来源标记说的是「这一条回答是谁给的」，不是「当前统一入口接的是谁」。
     source = "error" if failed else backend.sources().get("answer", "stub")
     st.session_state.history.append({"role": "assistant", "content": reply, "source": source})
     st.rerun()
@@ -424,7 +423,7 @@ def _tab_intake() -> None:
         help="上传照片适合纸质题；打字录入适合题目在网上或已经能复述出来的情况。",
     )
     # 换录入方式时清掉上一轮的草稿 —— 否则会拿「手输」识别出来的草稿，
-    # 在「上传照片」页上确认入库，等于把 A 的识别结果当成 B 的。
+    # 在「上传照片」页上确认入库，等于把上一次的识别结果当成这一次的。
     if st.session_state.get("_last_intake_mode") != mode:
         st.session_state["_last_intake_mode"] = mode
         st.session_state.pending_draft = None
@@ -758,7 +757,7 @@ def _recent_intake() -> None:
                     st.rerun()
                 else:
                     if backend.sources().get("delete_wrong_question") != "real":
-                        # 门面还没接上真实现（C₁ 正在补 db.delete_wrong_question）
+                        # 统一入口还没接上真实实现
                         st.info("当前是示例模式，不会真的删除数据。")
                     else:
                         st.error("删除没成功：这道题可能已经被删掉了，刷新页面再看。")
@@ -782,7 +781,7 @@ def _tab_mastery() -> None:
         st.error("掌握度数据读取失败，请稍后重试。" + (f"（{exc}）" if _DEBUG else ""))
         return
 
-    # 契约守卫：列名/顺序被人改坏了，这里立刻报出来（给开发看，用户看红字也没用）
+    # 接口守卫：列名/顺序被改动后立即报出来（调试信息，不面向最终用户）
     missing_cols = [c for c in backend.MASTERY_COLUMNS if c not in df.columns]
     if missing_cols:
         if _DEBUG:
@@ -905,7 +904,7 @@ def _tab_practice() -> None:
 
     if st.button("生成一组练习", type="primary"):
         # 上一轮做过的题传给选池，优先出新题 —— 否则连点两次拿到的是同一批，
-        # 用户会以为按钮坏了。（选池对新题不够时会用旧题补足并说明）
+        # 用户会误以为按钮失效。（选池对新题不够时会用旧题补足并说明）
         seen_ids = list(st.session_state.get("practice_seen_ids") or [])
         try:
             items, note = backend.build_practice_session(3, exclude_ids=seen_ids)
@@ -1033,11 +1032,11 @@ def main() -> None:
             missing = [name for name, kind in status.items() if kind != "real"]
             if missing:
                 st.error(
-                    "**TUTOR_BACKEND=real（严格自查模式）**：以下函数还没接上真实现 —— "
+                    "**TUTOR_BACKEND=real（严格自查模式）**：以下函数还没接上真实实现 —— "
                     + "、".join(f"`{name}`" for name in missing)
                 )
         if any(kind == "stub" for kind in status.values()):
-            st.caption("🧪 部分函数仍是桩，界面已跑通。")
+            st.caption("🧪 部分函数仍是示例实现，界面已跑通。")
 
     st.divider()
 

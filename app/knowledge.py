@@ -1,6 +1,6 @@
 """知识点挂载 —— 🔴 整个「知识库从错题里长出来」设计的支点。
 
-职责（维护人 C₁，见 app/README.md 与 docs/interfaces.md 第二节）：
+职责：
 
     chapter_candidates()            15 个章节，唯一允许 AI 挂靠的层级
     find_or_create(...)             🔴 核心：查重 → 命中复用 → 未命中才新建

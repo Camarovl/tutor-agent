@@ -1,6 +1,5 @@
 """一键建库 + 灌入归类抽屉与演示数据。
 
-维护人：D（`seed_data.py` 归 D，见 app/README.md 与 docs/interfaces.md）。
 
 用法：
 

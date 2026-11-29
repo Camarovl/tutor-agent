@@ -1,12 +1,11 @@
 """离线自检 —— 不联网、不需要模型服务，先确认「地基」是好的。
 
-维护人：C₂。契约：docs/interfaces.md（本脚本不调用任何业务函数，只做体检）。
 
 用法：
 
     python tests/offline_check.py
 
-覆盖范围（第 5 步初版 + 第 7 步校验器 + 第 8 步降级/落库原型 + 第 9 步统计/练习）：
+覆盖范围（
 
     □ 知识框架数据 data/chapters.json 能加载、条数与 id 规范
     □ 题库数据 data/question_bank.json 能加载、结构/章节引用合法
@@ -28,7 +27,7 @@
     🔴 自检不会写 data/app.db，只读它；临时库跑完删除。
 
 🔴 本项目没有「知识点数据文件」—— 知识点是运行时从真实错题里长出来的
-（AGENTS.md 红线 6）。这里检查的是章节抽屉（data/chapters.json）、题库，
+（设计约束，见 docs/design.md）。这里检查的是章节抽屉（data/chapters.json）、题库，
 以及数据库里已经长出来的知识点，不要为了凑检查项去预置知识点库。
 
 Windows 中文控制台默认 GBK，打印 ✅/❌ 会抛 UnicodeEncodeError 导致退出码 1，
@@ -418,7 +417,7 @@ def check_validators(report: Report, chapters: list[dict] | None) -> None:
 def check_config(report: Report) -> None:
     """三项必填清空时，配置检查要明确列出缺项且不抛异常。
 
-    当前 main 只有 app/stubs.py 的配置读取；B 的 llm_client 合并后自动切到它，
+    当前只有 app/stubs.py 的配置读取；llm_client 就绪后会自动切到它，
     两边都有 missing_config_keys() / is_configured()。
     """
     import os
@@ -466,14 +465,14 @@ def check_config(report: Report) -> None:
 
 
 # ============================================================
-# 降级链路（用假模型模拟 B 的 llm_client.chat 重试行为）
+# 降级链路（用假模型模拟 llm_client.chat 的重试行为）
 # ============================================================
 def _run_retry_chain(generate, validator, max_retry: int = 2, label: str = "") -> dict:
     """模拟 chat(validator=..., max_retry=2) 的重试语义。
 
     每次失败都把 validator 返回的原因交给下一次 generate（对应生产里
     把错误原因追加进 messages）；连续 max_retry 次仍失败就返回降级结果。
-    这只是测试替身，生产重试以 B 的 llm_client.chat 为准。
+    这只是测试替身，生产重试以 llm_client.chat 为准。
     """
     reasons: list[str] = []
     for attempt in range(max_retry + 1):
@@ -604,10 +603,10 @@ def check_retry_chain(report: Report, chapters: list[dict] | None) -> None:
 # 落库原型（不改 db.py / intake.py，用临时库验证三步解析逻辑）
 # ============================================================
 def check_insert_prototype(report: Report, chapters: list[dict] | None) -> None:
-    """验证给 B/C₁ 的补丁方案：已有 id 过滤、new_concepts 查重、非法项丢弃。
+    """验证落库链路：已有 id 过滤、new_concepts 查重、非法项丢弃。
 
-    生产落点应由 B 的 intake.commit() 采用这段 resolve 逻辑；本测试只在临时库里
-    调用现成的 db.insert_wrong_question()，不改任何队友文件。
+    生产落点由 intake.commit() 采用这段 resolve 逻辑；本测试只在临时库里
+    调用现成的 db.insert_wrong_question()，不改任何其他模块文件。
     """
     if not chapters:
         report.fail("落库原型：缺少章节数据，无法测试")

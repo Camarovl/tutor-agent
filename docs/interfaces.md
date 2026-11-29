@@ -11,19 +11,18 @@
 
 ---
 
-## 一、数据层 — `app/db.py`　维护人：C₁
-
+## 一、数据层 — `app/db.py`
 🔴 **本文件之外不许写 SQL。** 其他模块要数据一律调用这里的函数；
 `_tx()` 是 db.py 内部的事务封装，保持私有，不要跨模块使用。
 
-本节函数的实现都归 C₁。
+其他模块访问数据库必须经过这里的函数。
 
-⚠️ **掌握度这一块的分工要看清**（两个文件各管一半）：
+⚠️ **掌握度计算分两层**：
 
 | 谁 | 管什么 | 在哪 |
 |---|---|---|
-| C₁ | 聚合查询：`mastery_rows()` 返回 11 列原始统计，**系数与分级在 SQL 里算好** | `db.py` |
-| C₂ | 把行组装成 DataFrame、类型转换与四舍五入、`weak_points()` 取前 n | `profile.py` |
+| `app/db.py` | 聚合查询：`mastery_rows()` 返回 11 列原始统计，系数与分级在 SQL 里算好 |
+| `app/profile.py` | 把行组装成 DataFrame、类型转换与四舍五入、`weak_points()` 取前 n |
 
 🔴 系数（难度加权 / 时间衰减 / 四档阈值）之所以写在 SQL 里，是项目红线要求的
 「掌握度系数必须确定性」—— 所以不要把它挪到 Python 里重算，否则同一个知识点
@@ -68,9 +67,9 @@ llm_log(id PK, purpose, prompt_tokens, completion_tokens, retried,
         success, created_at)
 ```
 
-### 🔴 `mastery_table()` 返回列（C₁ 在第 5 步定死，实现归 C₂）
+### 🔴 `mastery_table()` 返回列（列名与顺序固定，改动需同步所有调用方）
 
-C₂ 和 D 都依赖这一行，**改列名等于改接口**，必须按文件头的规矩同步本文件并单独提交一条 `docs:`。
+界面与统计层都依赖这一行，**改列名等于改接口**，需要同步更新本文件。
 
 | # | 列名 | 类型 | 含义 |
 |---|---|---|---|
@@ -92,13 +91,12 @@ C₂ 和 D 都依赖这一行，**改列名等于改接口**，必须按文件�
   没练过的行第 7~10 列取 `0.0`，`status` 固定为 `样本不足` —— 否则界面上的表会缺行。
 - **列顺序固定**为上表 1~11，D 可以直接按位置渲染。
 - `status` 的取值是**中文标签**，与本文件第七节分级阈值表一一对应；
-  C₂ 实现时按 `练过 ≥3 次` 的前置条件判定，不满足的一律 `样本不足`。
+  实现按 `练过 ≥3 次` 的前置条件判定，不满足的一律 `样本不足`。
 - `mastery` 的截断在最后一步做（先乘再截断），不是把 `difficulty_factor` 自己封顶。
 
 ---
 
-## 二、知识点挂载 — `app/knowledge.py`　维护人：C₁
-
+## 二、知识点挂载 — `app/knowledge.py`
 🔴 **这是整个"知识库从错题里长出来"设计的支点。**
 
 | 函数 | 说明 |
@@ -113,8 +111,7 @@ C₂ 和 D 都依赖这一行，**改列名等于改接口**，必须按文件�
 
 ---
 
-## 三、AI 能力层 — `app/llm_client.py`　维护人：B
-
+## 三、AI 能力层 — `app/llm_client.py`
 🔴 **全项目唯一允许发网络请求的文件。**
 
 | 函数 | 说明 |
@@ -152,8 +149,7 @@ C₂ 和 D 都依赖这一行，**改列名等于改接口**，必须按文件�
 
 ---
 
-## 四、问答 — `app/qa.py`　维护人：B
-
+## 四、问答 — `app/qa.py`
 | 函数 | 说明 |
 |---|---|
 | `retrieve_knowledge(question, limit=4) -> list[dict]` | 🔴 反向片段匹配。中文不能用 `split()` 切词 |
@@ -162,8 +158,7 @@ C₂ 和 D 都依赖这一行，**改列名等于改接口**，必须按文件�
 
 ---
 
-## 五、错题抽取 — `app/intake.py`　维护人：B
-
+## 五、错题抽取 — `app/intake.py`
 | 函数 | 说明 |
 |---|---|
 | `analyze_text(题干, 学生答案, 参考答案="") -> IntakeDraft` | 文本路径 |
@@ -212,8 +207,7 @@ confidence / source / degraded / note`
 
 ---
 
-## 六、校验器 — `app/schemas.py`　维护人：C₂
-
+## 六、校验器 — `app/schemas.py`
 | 函数 | 说明 |
 |---|---|
 | `make_intake_validator(allowed_kp_ids=None) -> callable` | 输入解析后的 dict，合规返回 `None`，不合规返回错误描述字符串（会被回喂给模型重试） |
@@ -230,8 +224,7 @@ confidence / source / degraded / note`
 
 ---
 
-## 七、掌握度与练习 — `app/profile.py`　维护人：C₂
-
+## 七、掌握度与练习 — `app/profile.py`
 | 函数 | 说明 |
 |---|---|
 | `mastery_table() -> DataFrame` | 🔴 **只做组装**：调 `db.mastery_rows()` 拿 11 列，转 DataFrame 并做类型转换/四舍五入。系数与四档分级已在 SQL 里算好，**不要在这里重算**（见第一节分工说明） |
@@ -244,7 +237,7 @@ confidence / source / degraded / note`
 > `build_practice_session()` 返回的「来源说明」是给用户看的，不含文件名、命令或内部进度术语；
 > 某条题目/某个 kp_id 被跳过的技术原因打到 stderr，不进入返回字符串。
 
-### 🔴 `summary_text()` 返回（界面顶部指标卡，D 直接按这些键读）
+### 🔴 `summary_text()` 返回（界面顶部指标卡按这些键读取）
 
 | 键 | 类型 | 含义 |
 |---|---|---|
@@ -255,7 +248,7 @@ confidence / source / degraded / note`
 | `llm_calls` | int | 模型调用累计次数 |
 | `llm_tokens` | int | 累计 token 用量 |
 
-键名固定，增删键要同步本文件 —— D 的界面直接按下标读这几个键。
+键名固定，增删键要同步本文件 —— 界面直接按下标读这几个键。
 
 ### 判分规则（`grade`，学生输入的实际写法要能判对）
 
@@ -310,7 +303,7 @@ confidence / source / degraded / note`
 | 题型 | 规则 |
 |---|---|
 | `choice` | 与 `answer` 比对选项编号，**大小写与首尾空格宽容**（`"b"` 视为 `"B"`） |
-| `fill` | 去掉所有空格后比对；等价写法（如 `1/2` 与 `0.5`）由 C₂ 自行决定是否支持，支持则写进本节 |
+| `fill` | 归一后比对；等价写法（如 `1/2` 与 `0.5`）的支持规则见本节下方「判分规则」 |
 | 其他 | v1 不支持，遇到未知 `type` 直接返回 `False` 并记一条警告日志 |
 
 判分必须是**纯函数**：同一个 `(item, user_answer)` 反复调用结果一致，不访问网络、不读写数据库。
@@ -341,8 +334,7 @@ confidence / source / degraded / note`
 
 ---
 
-## 八、界面 — `streamlit_app.py` + `app/ui_theme.py`　维护人：D
-
+## 八、界面 — `streamlit_app.py` + `app/ui_theme.py`
 只允许调用上面各节的函数。🔴 **不许出现 SQL、不许发网络请求、不许引入前端框架。**
 
 四个标签页：① 知识点问答 ② 错题录入 ③ 掌握度分析 ④ 针对性练习
@@ -361,19 +353,19 @@ confidence / source / degraded / note`
 
 ---
 
-## 九、桩函数 — `app/stubs.py`　维护人：D
+## 九、统一入口与示例实现 — `app/stubs.py`
+模型服务不可用时提供示例数据，让界面与演示流程能离线跑通。
+🔴 返回的数据形状必须与本文件约定的完全一致。
 
-队友代码没好时用来跑通界面。🔴 返回的数据形状必须与本文件约定的完全一致。
-
-### 切换机制（门面，不需要人工改 import）
+### 切换机制（统一入口，不需要人工改 import）
 
 `streamlit_app.py` 只写 `from app import stubs as backend`。`stubs.py` 里每个函数先找真实现
 （`app.qa` / `app.intake` / `app.profile` / `app.knowledge` / `app.db`），**导入成功就转发，
-否则回落桩**。所以队友的模块一进 main，页面自动切真数据，界面代码一行都不用改。
+否则回落到示例实现**。真实模块接入后页面自动切到真实数据，界面代码一行都不用改。
 
-**导入期**的任何异常（`ImportError`、`SyntaxError`、模块顶层抛的 `RuntimeError` 等）都只回落桩并记进
+**导入期**的任何异常（`ImportError`、`SyntaxError`、模块顶层抛的 `RuntimeError` 等）都只回落到示例实现并记进
 `problems()`，不再向外抛——否则一个语法错误就会把页面打成 traceback。
-**运行期**（真实现被调用时）的异常一个字都不接，照常向上抛：模型 401、SQL 写错不会被伪装成「桩在跑」。
+**运行期**（真实实现被调用时）的异常一个字都不接，照常向上抛：模型 401、SQL 写错不会被伪装成「桩在跑」。
 
 ### 三种运行模式（`TUTOR_BACKEND`）
 
@@ -381,21 +373,21 @@ confidence / source / degraded / note`
 
 | 值 | 行为 | 用途 |
 |---|---|---|
-| `auto`（默认） | 能导入就用真实现，导入不了回落桩 | 日常开发 |
-| `stub` | 全部强制用桩，一个真实现都不调 | 演示：没配 API Key 也不报错，页面不出现任何真实数据 |
+| `auto`（默认） | 能导入就用真实实现，导入不了回落到示例实现 | 日常开发 |
+| `stub` | 全部强制用示例实现，不调用真实实现 | 演示：没配 API Key 也不报错，页面不出现任何真实数据 |
 | `real` | 必须是真实现；缺一个就在页面顶部 `st.error` 列出函数名 | 交付前自查「到底接上了没」 |
 
 非法值不会抛异常（否则整页白屏），只在 stderr 打一行警告并回落到 `auto`。
 
 ### 可观测性：`sources()` / `problems()` / `summary()`
 
-门面静默回落有个致命缺点：队友的模块导入失败时页面看起来完全正常，
+统一入口的静默回落有个缺点：某个模块导入失败时页面看起来完全正常，
 没人有理由去查。所以有三个函数把状态摊开：
 
 ```
 sources()  -> {函数名: "real" | "stub"}        # 格式固定，界面靠它判断，别改
 problems() -> {函数名: 原因}                    # 只列「模块存在但接不上」，正常缺文件不列
-summary()  -> "真 14 / 桩 0（其中 N 个异常）"    # 一行汇总，异常为 0 时不带后半句
+summary()  -> "真实实现 14 / 示例实现 0（其中 N 个异常）"    # 一行汇总，异常为 0 时不带后半句
 ```
 
 `problems()` 判三种情况：模块文件不存在 → 正常，不记录；模块存在但**导入报错** → 记录
@@ -403,8 +395,8 @@ summary()  -> "真 14 / 桩 0（其中 N 个异常）"    # 一行汇总，异�
 `模块存在但导入失败（SyntaxError）：invalid syntax (qa.py, line 3)`）；
 模块能导入但没有这个函数 → 记录（签名/名字对不上）。
 
-界面状态条显示 `◈ 接入 真 N / 桩 M`，有异常时同一行追加 `⚠️ X 个接入异常` 并红字列出，
-下方 `查看 N 个函数的接入状态` 展开是「函数 / 当前 / 归谁实现 / 异常原因」逐行表。
+界面状态条显示 `◈ 接入 真实实现 N / 示例实现 M`，有异常时同一行追加 `⚠️ X 个接入异常` 并红字列出，
+下方 `查看 N 个函数的接入状态` 展开是「函数 / 当前 / 来源模块 / 异常原因」逐行表。
 
 查当前状态（别靠记忆）：
 
@@ -412,46 +404,3 @@ summary()  -> "真 14 / 桩 0（其中 N 个异常）"    # 一行汇总，异�
 python -c "from app import stubs; import json; print(json.dumps(stubs.sources(), ensure_ascii=False, indent=2)); print(stubs.summary()); print(stubs.problems())"
 ```
 
-### 谁实现哪些函数（归属表）
-
-🔴 **「当前是真还是桩」不写在本节里** —— 它随队友合并随时变化，写死必然过期。
-想看当前值：跑上面那条命令，或看界面状态条。
-
-| 函数 | 真来源模块 | 维护人 |
-|---|---|---|
-| `answer()` | `app.qa` | B |
-| `analyze_text()` / `analyze_image()` / `commit()` | `app.intake` | B |
-| `mastery_table()` / `summary_text()` / `build_practice_session()` / `grade()` / `record_result()` | `app.profile` | C₂ |
-| `all_knowledge_points()` / `chapter_candidates()` | `app.knowledge` | C₁ |
-| `recent_wrong_questions()` / `wrong_question_count()` | `app.db` | C₁ |
-| `is_configured()` / `missing_config_keys()` | 本地读环境变量（不联网） | D |
-| `sources()` / `problems()` / `summary()` / `mode()` / `facade()` / `db_ready()` | 本节自有工具函数 | D |
-
-### 当前接入进度
-
-用下面这条命令随时查真值，不要靠记忆：
-
-```powershell
-python -c "from app import stubs; print(stubs.summary()); print(stubs.problems())"
-```
-
-**A / B / C₁ / C₂ / D 五条线全部合并后的状态：真 14 / 桩 0。**
-
-| 状态 | 函数 | 说明 |
-|---|---|---|
-| ✅ 真实现 | `mastery_table` `summary_text` `build_practice_session` `grade` `record_result` | C₂ |
-| ✅ 真实现 | `all_knowledge_points` `chapter_candidates` `recent_wrong_questions` `wrong_question_count` `delete_wrong_question` | C₁ |
-| ✅ 真实现 | `answer` / `analyze_text` / `analyze_image` / `commit` | B |
-
-⚠️ 桩只在 `TUTOR_BACKEND=stub`（演示兜底模式）下才会被走。
-判断标准始终是 `stubs.summary()` 的实际输出，**不要照着这张表推断**。
-
-⚠️ `summary_text()` 里的 `llm_calls` / `llm_tokens` 读的是 `llm_log` 表，
-由 `llm_client` 每次调用后调 `db.log_llm_call()` 写入 —— 已经接通，数字会随使用增长。
-每次模型调用（含校验失败与重试的那几次）都会落一条 `llm_log`，成功记 `success=True`、失败记 `False`，所以成本统计与实际调用次数一致。
-
-### 待对齐
-
-`answer()` 的 `style` 参数目前由界面传中文 `"简洁"` / `"详细"` 原样透传，
-`prompts.QA_STYLE_HINTS` 的键就是这两个中文值（已上线，现状一致）。
-若将来要改成英文枚举，需同时改 `prompts.py` 与 `stubs.py` 门面，界面不用动。

@@ -63,6 +63,17 @@ HISTORY_WINDOW = 6
 #: 塞进 base64 再发模型，token 和等待时间都会爆。
 MAX_IMAGE_MB = 5
 
+
+def _fmt_size(num_bytes: int) -> str:
+    """文件大小：小于 1 MB 用 KB，否则 MB 保留一位小数。
+
+    固定按 MB 保留一位小数时，48 KB 的截图会显示成「0.0 MB」，看起来像空文件。
+    """
+    size = int(num_bytes or 0)
+    if size < 1024 * 1024:
+        return f"{size / 1024:.0f} KB"
+    return f"{size / (1024 * 1024):.1f} MB"
+
 #: hero 区常驻的三条公式：极限 / 微积分基本定理 / 巴塞尔问题
 HERO_FORMULAS = [
     r"\lim_{x\to 0}\frac{\sin 3x}{x}=3",
@@ -421,14 +432,20 @@ def _tab_intake() -> None:
     if st.session_state.get("intake_flash"):
         st.success(st.session_state.pop("intake_flash"))
 
-    mode = st.radio("录入方式", ["手输题干", "上传照片"], horizontal=True, key="intake_mode")
+    mode = st.radio(
+        "录入方式",
+        ["上传照片", "打字录入"],
+        horizontal=True,
+        key="intake_mode",
+        help="上传照片适合纸质题；打字录入适合题目在网上或已经能复述出来的情况。",
+    )
     # 换录入方式时清掉上一轮的草稿 —— 否则会拿「手输」识别出来的草稿，
     # 在「上传照片」页上确认入库，等于把 A 的识别结果当成 B 的。
     if st.session_state.get("_last_intake_mode") != mode:
         st.session_state["_last_intake_mode"] = mode
         st.session_state.pending_draft = None
 
-    if mode == "手输题干":
+    if mode == "打字录入":
         question = st.text_area(
             "题干（纯文本或 LaTeX，如 lim x->0 sin(x)/x）",
             height=90,
@@ -448,6 +465,13 @@ def _tab_intake() -> None:
                 st.write("② 判定错因、设定难度")
                 time.sleep(0.15)
                 draft = backend.analyze_text(question, student_answer, correct_answer)
+                # 🔴 手输的题干/答案以用户原文为准：确认区是只读的，
+                #    模型改写之后用户就再也没法纠正了。模型只负责判错因、配知识点。
+                draft.question_text = question
+                if student_answer.strip():
+                    draft.student_answer = student_answer.strip()
+                if correct_answer.strip():
+                    draft.correct_answer = correct_answer.strip()
                 st.write("③ 匹配知识点（库里有的直接复用，没有的才建议新建）")
                 st.session_state.pending_draft = draft
                 st.session_state["draft_seq"] = st.session_state.get("draft_seq", 0) + 1
@@ -463,9 +487,12 @@ def _tab_intake() -> None:
         )
         if upload is not None:
             size_mb = upload.size / (1024 * 1024)
-            st.image(upload, caption=f"{upload.name} · {size_mb:.1f} MB")
+            st.image(upload, caption=f"{upload.name} · {_fmt_size(upload.size)}")
             if size_mb > MAX_IMAGE_MB:
-                st.error(f"图片 {size_mb:.1f} MB 超过 {MAX_IMAGE_MB} MB 上限，先压缩或截图后再传。")
+                st.error(
+                    f"图片 {_fmt_size(upload.size)} 超过 {MAX_IMAGE_MB} MB 上限，"
+                    "先压缩或截图后再传。"
+                )
         too_big = upload is not None and upload.size / (1024 * 1024) > MAX_IMAGE_MB
         if st.button("识别并归类", type="primary", disabled=upload is None or too_big):
             if upload is None:  # 双保险：按钮禁用后仍防住空请求
@@ -558,7 +585,9 @@ def _tab_intake() -> None:
         col_c, col_d = st.columns(2)
         error_type = col_c.selectbox(
             "错因类型（模型没判断出来，请选择）" if error_unknown else "错因类型",
-            options=list(backend.ERROR_TYPE_LABELS),
+            # 「未能判断」只用于展示历史记录，不作为可选值 ——
+            # 强制人选就必须给真实错因，不能让人把 unknown 又选回去
+            options=[k for k in backend.ERROR_TYPE_LABELS if k != "unknown"],
             format_func=lambda k: backend.ERROR_TYPE_LABELS[k],
             index=None,
             placeholder="请选择错因类型",

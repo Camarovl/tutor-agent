@@ -84,7 +84,9 @@ app/
 │   ├── question_bank.json  练习题库（30 道，覆盖各知识点）
 │   └── demo_wrong_questions.json  演示错题（30 道）
 ├── docs/
+│   ├── README.md           文档导航（四份文档各读什么）
 │   ├── design.md           方案设计与取舍
+│   ├── interfaces.md       模块接口（函数名 / 参数 / 返回值）
 │   ├── issues.md           开发中遇到的问题与解决方式
 │   └── limitations.md      已知问题与未完成部分
 ├── tests/offline_check.py  离线自检（19 项，不需要联网）
@@ -225,3 +227,11 @@ docker exec tutor python seed_data.py
 | 工程配置 | 依赖版本、Docker、部署与仓库配置 | `Dockerfile`、`requirements.txt`、`.gitignore`、`.dockerignore`、`.env.example` |
 
 组内按 A / B / C₁ / C₂ / D / E 六个代号分工，其中 A 与 E 由同一人承担。
+
+---
+
+## 已知问题与未完成部分
+
+已知问题与未完成部分见 [docs/limitations.md](docs/limitations.md)；
+开发中遇到的问题与解决方式见 [docs/issues.md](docs/issues.md)。
+完整文档导航（方案设计 / 接口 / 踩坑 / 未完成）见 [docs/README.md](docs/README.md)。

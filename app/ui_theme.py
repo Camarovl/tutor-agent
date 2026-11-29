@@ -166,9 +166,14 @@ hr{ border:none !important; border-top:var(--line) !important; margin:1rem 0 !im
   transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 [data-testid="stTabs"] [role="tab"]:hover{ background: var(--hilite) !important; }
+
+/* 🔴 按下 = 阴影收小：从 3px 错位投影收成 1px 并位移 2px。
+   像图一那种「厚边框 + 贴地小投影」的立体感，只是压下去时更矮一截；
+   选中的标签是「按下去没弹回来」的状态，因此同样保持 1px 小投影。 */
+[data-testid="stTabs"] [role="tab"]:active,
 [data-testid="stTabs"] [role="tab"][aria-selected="true"]{
   background: var(--mint) !important;
-  transform: translate(2px,2px);
+  transform: translate(2px,2px) !important;
   box-shadow: 1px 1px 0 #141414 !important;
 }
 [data-baseweb="tab-highlight"], [data-baseweb="tab-border"]{ display:none !important; }

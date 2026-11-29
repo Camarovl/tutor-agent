@@ -27,7 +27,7 @@
     🔴 自检不会写 data/app.db，只读它；临时库跑完删除。
 
 🔴 本项目没有「知识点数据文件」—— 知识点是运行时从真实错题里长出来的
-（AGENTS.md 红线 6）。这里检查的是章节抽屉（data/chapters.json）、题库，
+（设计约束，见 docs/design.md）。这里检查的是章节抽屉（data/chapters.json）、题库，
 以及数据库里已经长出来的知识点，不要为了凑检查项去预置知识点库。
 
 Windows 中文控制台默认 GBK，打印 ✅/❌ 会抛 UnicodeEncodeError 导致退出码 1，

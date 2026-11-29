@@ -1,7 +1,7 @@
 """所有提示词集中在这里 —— 纯字符串常量 + 拼装函数。
 
 
-三条硬约束（见 app/README.md 与 AGENTS.md 第四条第 8 项）：
+三条硬约束（见 app/README.md）：
 - 不发网络请求：那是 app/llm_client.py 的事
 - 不读写数据库：数据与候选由 qa.py / intake.py 查好当参数传进来
 - 不 import llm_client：否则形成循环依赖

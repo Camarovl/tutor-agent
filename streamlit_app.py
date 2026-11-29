@@ -487,7 +487,8 @@ def _tab_intake() -> None:
         )
         if upload is not None:
             size_mb = upload.size / (1024 * 1024)
-            st.image(upload, caption=f"{upload.name} · {_fmt_size(upload.size)}")
+            # 上传控件自己已经显示文件名与大小，这里不再重复
+            st.image(upload)
             if size_mb > MAX_IMAGE_MB:
                 st.error(
                     f"图片 {_fmt_size(upload.size)} 超过 {MAX_IMAGE_MB} MB 上限，"
@@ -640,7 +641,7 @@ def _tab_intake() -> None:
             degraded=False,
         )
         try:
-            new_id = backend.commit(draft_out)
+            backend.commit(draft_out)  # 入库成功；提示里不再用数据库 id
         except ValueError as exc:
             # 业务规则（做对拒收 / 没挂知识点 / 题干为空 / 重复提交）由后端给出人话
             st.error(_user_text(str(exc), "这道题暂时没法入库，请检查填写内容。"))
@@ -651,7 +652,11 @@ def _tab_intake() -> None:
                 st.error("入库没成功，请稍后重试。")
         else:
             st.session_state.pending_draft = None
-            st.session_state["intake_flash"] = f"已入库：错题 #{new_id}"
+            # 不暴露数据库自增 id（删过题会跳号），只告诉用户结果与当前总数
+            count = backend.wrong_question_count()
+            st.session_state["intake_flash"] = (
+                f"已入库：这道题已加入错题本（当前共 {count} 道错题）"
+            )
             st.rerun()
 
     _recent_intake()

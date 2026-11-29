@@ -81,14 +81,6 @@ HERO_FORMULAS = [
     r"\sum_{n=1}^{\infty}\frac{1}{n^{2}}=\frac{\pi^{2}}{6}",
 ]
 
-#: 首次进入时轮播的公式（播完停在第一条）。纯装饰，但这是「高数成分」最直观的一笔。
-TICKER_FORMULAS = [
-    r"e^{i\pi}+1=0",
-    r"\lim_{n\to\infty}\left(1+\frac{1}{n}\right)^{n}=e",
-    r"\int_{-\infty}^{+\infty} e^{-x^{2}}\,dx=\sqrt{\pi}",
-    r"\nabla f=\left(\frac{\partial f}{\partial x},\ \frac{\partial f}{\partial y}\right)",
-]
-
 #: 掌握度四档 → 图标（数据库存中文标签，展示层只做映射）
 STATUS_ICONS = {
     "未掌握": "🔴 未掌握",
@@ -199,28 +191,18 @@ def _init_state() -> None:
 # 视觉层：hero + 状态条
 # ============================================================
 def _hero() -> None:
-    """标题区：一句定位 + 三条公式 + 首次进入的公式轮播。"""
-    left, right = st.columns([0.62, 0.38], gap="large")
+    """标题区：一句定位 + 三条公式卡。"""
+    st.title("∑ 高等数学 · 智能辅导助教")
+    st.caption(
+        "LIMITS → DERIVATIVES → INTEGRALS → SERIES　｜　"
+        "知识点从真实错题里长出来，掌握度按确定性系数估算"
+    )
 
-    with left:
-        st.title("∑ 高等数学 · 智能辅导助教")
-        st.caption(
-            "LIMITS → DERIVATIVES → INTEGRALS → SERIES　｜　"
-            "知识点从真实错题里长出来，掌握度按确定性系数估算"
-        )
-
-    with right:
-        slot = st.empty()
-        if _first_time("hero_ticker"):
-            for formula in TICKER_FORMULAS:
-                slot.latex(formula)
-                time.sleep(0.22)
-        slot.latex(TICKER_FORMULAS[0])
 
     columns = st.columns(3)
     for column, formula in zip(columns, HERO_FORMULAS):
         with column:
-            with st.container(border=True):
+            with st.container(border=False):
                 st.latex(formula)
 
 
@@ -362,6 +344,8 @@ def _sidebar() -> None:
             st.session_state.pending_draft = None
             st.session_state.practice_items = None
             st.session_state.practice_result = None
+            st.session_state.practice_graded = None
+            st.session_state.intake_flash = None
             st.rerun()
 
         if _DEBUG:
@@ -372,7 +356,7 @@ def _sidebar() -> None:
 # ① 知识点问答
 # ============================================================
 def _tab_qa() -> None:
-    st.subheader("① 知识点问答")
+    st.subheader("知识点问答")
     st.caption("回答固定四段：一句话定义 / 通俗解释 / 具体例子 / 常见误区　｜　越界问题会被礼貌拒绝")
 
     with st.container(border=True):
@@ -426,11 +410,11 @@ def _tab_qa() -> None:
 # ② 错题录入
 # ============================================================
 def _tab_intake() -> None:
-    st.subheader("② 错题录入")
+    st.subheader("错题录入")
     st.caption("第一步：把做错的题交进来（手输或拍照）→ 第二步：核对识别结果、改错、确认入库")
 
     if st.session_state.get("intake_flash"):
-        st.success(st.session_state.pop("intake_flash"))
+        st.success(st.session_state.pop("intake_flash"), icon="🚨" )
 
     mode = st.radio(
         "录入方式",
@@ -1053,7 +1037,7 @@ def main() -> None:
     st.divider()
 
     tab_qa, tab_intake, tab_mastery, tab_practice = st.tabs(
-        ["① 知识点问答", "② 错题录入", "③ 掌握度分析", "④ 针对性练习"]
+        ["知识点问答", "错题录入", "掌握度分析", "针对性练习"]
     )
     with tab_qa:
         _tab_qa()

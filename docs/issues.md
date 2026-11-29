@@ -534,6 +534,34 @@ fill 先做归一（全角→半角、去空白、转小写、`π`→`pi`、上�
 
 ---
 
+## 22. Dockerfile 的三个隐藏问题（实机构建前没发现） ✅ 已解决
+
+**现象**
+
+`docker build` 通过、容器也起来了，但评审按 README 从零跑时会踩到三处问题：
+
+**原因与处理**
+
+1. **`requirements.txt` 缺 `altair`**：`streamlit_app.py` 直接 `import altair`，
+   本地能跑是因为 streamlit 的传递依赖恰好装了它 —— 容器里依赖升级就可能 import 失败。
+   → 显式钉 `altair==6.1.0`。
+2. **数据卷会覆盖 `data/*.json`**：章节 / 题库 / 演示数据与 `app.db` 同在 `data/`，
+   挂一个空目录上去会把镜像里的 JSON 全部隐藏，seed 直接失败。
+   → 镜像里备份一份到 `/opt/seeddata`，启动时若卷为空则 `cp -n` 补齐。
+3. **容器不会自动初始化数据库**：原来 `docker run` 后页面是空库，必须再手动
+   `docker exec` 一条 seed 命令，README 写了但评审很容易漏。
+   → 启动命令改为先 `python seed_data.py`（幂等）再启动 Streamlit。
+
+**验证**
+
+用空数据卷 + `--env-file .env` 启动：自动补齐 3 个 JSON → seed 写入 30 道错题 →
+健康检查 healthy → 容器内 `python tests/offline_check.py` 19 项通过 →
+页面 HTTP 200 → 容器内真实模型调用返回正常。
+
+**状态**：✅ 已解决（Docker Desktop 29.9.3 / WSL2 后端实测）。
+
+---
+
 ## 附：显示路径检查结论
 
 排查「公式显示成源码」时顺带确认了各控件的渲染能力（Streamlit 1.57）：

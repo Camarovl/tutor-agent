@@ -199,8 +199,10 @@ docker run -d -p 8501:8501 \
 | 容器内自检 | `docker exec tutor python tests/offline_check.py`（镜像内含 `tests/`，不联网即可跑 19 项） |
 | 健康检查 | 镜像内置 `HEALTHCHECK`，探测 `/_stcore/health` |
 
-⚠️ **Dockerfile 尚未经过实机构建验证**（开发环境没有安装 Docker）。这条已列入
-[docs/limitations.md](docs/limitations.md)，在装有 Docker 的机器上首次构建时如遇报错请以此为准修正。
+✅ **已实机验证**（Docker Desktop 29.9.3 / WSL2 后端 / Linux 容器）：
+`docker build` 成功；用空数据卷启动时自动补齐数据文件并完成初始化；
+健康检查为 `healthy`；容器内 `python tests/offline_check.py` 19 项全部通过；
+页面访问与真实模型调用均正常。
 
 ---
 
@@ -215,9 +217,9 @@ docker run -d -p 8501:8501 \
 | V5 | ③ 页查看掌握度表 | 全部知识点出现（含从没练过的），薄弱项标出且不霸占排行 |
 | V6 | ④ 页做题并故意答错 | 判分正确、该知识点掌握度下降、题目回流错题本 |
 | V7 | `python tests/offline_check.py` | 全部通过（共 19 项），退出码 0 |
-| V8 | `docker run` 后浏览器打开 8501 | 完整可用（待实机验证） |
+| V8 | `docker run` 后浏览器打开 8501 | 完整可用（已在 Docker Desktop 上实测） |
 
-状态：V1~V7 已在开发机上逐项验证通过；V8（Docker）需在装有 Docker 的机器上验证一次。
+状态：V1~V8 均已验证 —— V1~V7 在本机逐项操作通过，V8 在 Docker Desktop 上构建并运行通过。
 
 ---
 

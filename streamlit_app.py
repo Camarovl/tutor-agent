@@ -448,14 +448,18 @@ def _tab_intake() -> None:
                 st.write("② 判定错因、设定难度")
                 time.sleep(0.15)
                 draft = backend.analyze_text(question, student_answer, correct_answer)
-                st.write("③ 匹配知识点（命中就复用，没命中才建议新建）")
+                st.write("③ 匹配知识点（库里有的直接复用，没有的才建议新建）")
                 st.session_state.pending_draft = draft
                 st.session_state["draft_seq"] = st.session_state.get("draft_seq", 0) + 1
                 state.update(label="识别完成", state="complete", expanded=False)
     else:
         upload = st.file_uploader(
-            "上传题目照片（高数公式的 ∫、lim、上下限识别成功率有限，识别后务必人工核对）",
+            "上传题目照片",
             type=["jpg", "jpeg", "png"],
+        )
+        st.caption(
+            "拍照建议：正对题目、光线充足、画面不要糊 —— 题目占满画面、"
+            "一次只拍一道题，公式越清晰识别越准。"
         )
         if upload is not None:
             size_mb = upload.size / (1024 * 1024)
@@ -468,10 +472,11 @@ def _tab_intake() -> None:
                 st.warning("先选一张图片再点识别。")
             else:
                 with st.status("识别图片中…", expanded=True) as state:
-                    st.write("① 上传图片、准备多模态请求")
+                    st.write("① 读取图片")
                     time.sleep(0.15)
                     draft = backend.analyze_image(upload.getvalue(), extra_note="")
-                    st.write("② 抽取题干 → 判定错因 → 匹配知识点")
+                    st.write("② 识别题干与答案")
+                    st.write("③ 判定错因、匹配知识点")
                     st.session_state.pending_draft = draft
                     st.session_state["draft_seq"] = st.session_state.get("draft_seq", 0) + 1
                     state.update(label="识别完成", state="complete", expanded=False)
@@ -488,10 +493,17 @@ def _tab_intake() -> None:
     st.divider()
     st.subheader("确认与修正")
     source_label = {"text": "手输", "image": "拍照"}.get(draft.source, draft.source)
-    st.caption(
-        f"识别来源：{source_label} · 置信度 {draft.confidence:.0%} · "
-        f"错因判定：{backend.ERROR_TYPE_LABELS.get(draft.error_type, draft.error_type)}"
-    )
+    error_unknown = getattr(draft, "error_type", None) not in {
+        k for k in backend.ERROR_TYPE_LABELS if k != "unknown"
+    }
+    if error_unknown:
+        st.caption(f"识别来源：{source_label} · 置信度 {draft.confidence:.0%}")
+        st.caption("错因类型：模型没能判断出来，请在下方「错因类型」下拉框里自己选一个。")
+    else:
+        st.caption(
+            f"识别来源：{source_label} · 置信度 {draft.confidence:.0%} · "
+            f"错因判定：{backend.ERROR_TYPE_LABELS.get(draft.error_type, draft.error_type)}"
+        )
     if draft.note:
         st.caption(f"识别备注：{draft.note}")
 
@@ -510,17 +522,14 @@ def _tab_intake() -> None:
         f"{c.get('name')}（{c.get('chapter_id')}）" for c in (draft.new_concepts or [])
     ]
 
-    # 🔴 用 session_state 预置「初始值」，控件本身不传 value/default：
-    #    传了 value 又带 key 时，Streamlit 每次 rerun 都会拿默认值覆盖用户输入，
-    #    表现出来就是「改了字，一提交又变回识别结果」。
-    st.session_state.setdefault(f"i{seq}_q", draft.question_text)
-    st.session_state.setdefault(f"i{seq}_s", draft.student_answer)
-    st.session_state.setdefault(f"i{seq}_c", draft.correct_answer)
-    st.session_state.setdefault(f"i{seq}_steps", "\n".join(draft.solution_steps or []))
+    # 🔴 识别出来的文字不给改：渲染成公式让人核对即可，改不了就重新识别。
+    #    只有「知识点 / 错因 / 难度 / 建议新建」这些选择项才进 session_state。
     st.session_state.setdefault(
         f"i{seq}_kp", [k for k in (draft.knowledge_ids or []) if k in kp_ids]
     )
-    st.session_state.setdefault(f"i{seq}_err", default_error)
+    if not error_unknown:
+        # 模型判出来了就预选；判不出来故意不预置，让下拉框空着强制人选
+        st.session_state.setdefault(f"i{seq}_err", default_error)
     st.session_state.setdefault(f"i{seq}_diff", default_difficulty)
     if suggestion_labels:
         st.session_state.setdefault(f"i{seq}_new", suggestion_labels)
@@ -528,14 +537,17 @@ def _tab_intake() -> None:
     # 🔴 不用 st.form：表单内的控件值在提交前不会写回 session_state，
     #    Streamlit 的自动化测试也改不动它们 —— 验收时没法端到端验证。
     with st.container(border=True):
-        question_text = st.text_area("题干", height=90, key=f"i{seq}_q")
+        # 🔴 识别结果只展示、不给改：直接渲染成数学公式让人核对。
+        #    LaTeX 源码对普通用户没有意义（看不懂，也就改不对），
+        #    识别错了就重新拍照 / 重新手输，不要在源码上打补丁。
+        _readonly_preview(draft.question_text, "题干")
         col_a, col_b = st.columns(2)
-        student_answer = col_a.text_area("我的答案", height=70, key=f"i{seq}_s")
-        correct_answer = col_b.text_area("正确答案", height=70, key=f"i{seq}_c")
-        steps_text = st.text_area(
-            "解题步骤（每行一步）",
-            height=100,
-            key=f"i{seq}_steps",
+        with col_a:
+            _readonly_preview(draft.student_answer, "我的答案")
+        with col_b:
+            _readonly_preview(draft.correct_answer, "正确答案")
+        _readonly_preview(
+            "\n".join(draft.solution_steps or []), "解题步骤", per_line=True
         )
         selected_kp = st.multiselect(
             "涉及知识点（只能选库里已有的；不合适的走下面的「建议新建」）",
@@ -545,9 +557,11 @@ def _tab_intake() -> None:
         )
         col_c, col_d = st.columns(2)
         error_type = col_c.selectbox(
-            "错因类型",
+            "错因类型（模型没判断出来，请选择）" if error_unknown else "错因类型",
             options=list(backend.ERROR_TYPE_LABELS),
             format_func=lambda k: backend.ERROR_TYPE_LABELS[k],
+            index=None,
+            placeholder="请选择错因类型",
             key=f"i{seq}_err",
         )
         difficulty = col_d.selectbox(
@@ -571,17 +585,23 @@ def _tab_intake() -> None:
         submitted = st.button("确认入库", type="primary", key=f"i{seq}_submit")
 
     if submitted:
-        # 用「表单里改过之后」的值造草稿，而不是识别时的快照。
-        steps = [line.strip() for line in (steps_text or "").splitlines() if line.strip()]
+        if error_unknown and not error_type:
+            st.error("请先选择错因类型（就在上方「错因类型」下拉框里），再点「确认入库」。")
+            return
+        steps = [
+            str(line).strip()
+            for line in (draft.solution_steps or [])
+            if str(line).strip()
+        ]
         picked_concepts = [
             concept
             for concept, label in zip(draft.new_concepts or [], suggestion_labels)
             if label in checked_labels
         ]
         draft_out = types.SimpleNamespace(
-            question_text=(question_text or "").strip(),
-            student_answer=(student_answer or "").strip(),
-            correct_answer=(correct_answer or "").strip(),
+            question_text=(draft.question_text or "").strip(),
+            student_answer=(draft.student_answer or "").strip(),
+            correct_answer=(draft.correct_answer or "").strip(),
             solution_steps=steps,
             knowledge_ids=list(selected_kp or []),
             new_concepts=picked_concepts,
@@ -606,6 +626,25 @@ def _tab_intake() -> None:
             st.rerun()
 
     _recent_intake()
+
+
+def _readonly_preview(text: str, title: str, *, per_line: bool = False) -> None:
+    """把一段内容渲染出来给人核对（只读，不提供源码）。
+
+    表单默认展示这个，源码编辑收在「高级」里 —— 大部分人看不懂 LaTeX，
+    给源码框没有意义；他们要的是「看一眼公式对不对」。
+    """
+    source = (text or "").strip()
+    st.caption(title)
+    if not source:
+        st.markdown("_（空）_")
+        return
+    if per_line:
+        for line in source.splitlines():
+            if line.strip():
+                st.markdown(line.strip())
+    else:
+        st.markdown(source)
 
 
 def _recent_intake() -> None:

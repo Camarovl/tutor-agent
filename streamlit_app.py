@@ -676,6 +676,38 @@ def _readonly_preview(text: str, title: str, *, per_line: bool = False) -> None:
         st.markdown(source)
 
 
+def _error_label(row: dict) -> str:
+    """错题列表里的错因文案。
+
+    练习回流（source == 'practice'）的题，错因是程序按「空答案 / 数值不等」推出来的，
+    推不出来就落 unknown —— 那不是「模型没判断出来」，而是「这道题是练习做错的」。
+    分开显示，避免两个来源的 unknown 混成一句看不懂的「未判断」。
+    """
+    error_type = row.get("error_type")
+    if error_type == "unknown":
+        if row.get("source") == "practice":
+            return "练习做错（回流）"
+        return "未判断"
+    return backend.ERROR_TYPE_LABELS.get(error_type, error_type or "—")
+
+
+def _answer_display(item: dict, value) -> str:
+    """把答案渲染成人能看的内容（选择题补选项文字，填空题公式包 $）。"""
+    text = str(value or "").strip()
+    if not text:
+        return "（空）"
+    if item.get("type") == "choice":
+        options = item.get("options") or {}
+        letter = text.upper()
+        option_text = str(options.get(letter) or options.get(text) or "").strip()
+        return f"{letter}. {option_text}" if option_text else text
+
+    # fill：看起来像数学式就包一层 $...$，让 KaTeX 渲染
+    if "$" not in text and re.search(r"[\^]|\d\s*/|^[+\-\d\s.,/]+$", text):
+        return f"${text}$"
+    return text
+
+
 def _recent_intake() -> None:
     """最近录入列表。db 已就绪就直接读真数据，没就绪就明确说缺什么。"""
     st.divider()
@@ -692,29 +724,42 @@ def _recent_intake() -> None:
         st.caption("还没有录入过错题。")
         return
     # 逐行渲染而不是 st.dataframe：表格里放不了按钮，而删错题必须每行一个入口。
-    for row in rows:
+    # 🔴 显示「第 N 条」而不是数据库 id：id 是自增主键，删过题之后会跳号
+    #    （#45 → #50），演示时看着像数据丢了。id 只在内部用，不给人看。
+    for seq, row in enumerate(rows, start=1):
         wq_id = row.get("id")
         # 逐行用 markdown 渲染，KaTeX 能正常显示公式，直接用原始题干。
         # 过长的才截断，而且只在 $...$ 外面下刀（见 ui_theme.clip_math）。
         stem = ui_theme.clip_math(row.get("question_text"), 160)
         names = "、".join(k["name"] for k in row.get("knowledge_points", [])) or "—"
-        error_label = backend.ERROR_TYPE_LABELS.get(row.get("error_type"), row.get("error_type") or "—")
+        error_label = _error_label(row)
         info_col, action_col = st.columns([0.82, 0.18], vertical_alignment="center")
         with info_col:
-            st.markdown(f"**#{wq_id}**　{stem}")
+            st.markdown(f"**第 {seq} 条**　{stem}")
             st.caption(f"{names} · {error_label} · {row.get('created_at')}")
         with action_col:
             if st.button("删除", key=f"del_{wq_id}"):
-                st.session_state["pending_delete"] = wq_id
+                st.session_state["pending_delete"] = {
+                    "seq": seq,
+                    "id": wq_id,
+                    "stem": stem,
+                }
 
     pending = st.session_state.get("pending_delete")
-    if pending is not None:
-        st.warning(f"确认删除错题 #{pending}？删除后不可恢复，知识点本身不受影响。")
-        confirmed = st.checkbox("确认删除", key=f"confirm_delete_{pending}")
+    if isinstance(pending, dict):
+        pending_id = int(pending["id"])
+        pending_seq = pending["seq"]
+        # 确认行里不放 LaTeX 源码：plain_math 降级成纯文本再截断，避免半截 \$...\$
+        pending_stem = ui_theme.plain_math(str(pending.get("stem") or ""))[:24]
+        st.warning(
+            f"确认删除第 {pending_seq} 条（{pending_stem}）？"
+            "删除后不可恢复，知识点本身不受影响。"
+        )
+        confirmed = st.checkbox("确认删除", key=f"confirm_delete_{pending_id}")
         col_yes, col_no = st.columns(2)
-        if confirmed and col_yes.button("确认删除该题", type="primary", key=f"do_delete_{pending}"):
+        if confirmed and col_yes.button("确认删除该题", type="primary", key=f"do_delete_{pending_id}"):
             try:
-                deleted = backend.delete_wrong_question(int(pending))
+                deleted = backend.delete_wrong_question(pending_id)
             except Exception as exc:  # noqa: BLE001 —— 删库失败不该把页面打挂
                 st.error("删除没成功，请稍后重试。" + (f"（{exc}）" if _DEBUG else ""))
             else:
@@ -881,6 +926,7 @@ def _tab_practice() -> None:
         st.session_state.practice_items = items
         st.session_state.practice_note = note
         st.session_state.practice_result = None
+        st.session_state.practice_answers = {}
         st.session_state.practice_graded = None  # 新一轮，重新允许提交
         # 记住最近几轮出过的题（滚动保留 3 轮），下次出题时排在最末
         st.session_state.practice_seen_ids = (
@@ -953,6 +999,7 @@ def _tab_practice() -> None:
             return
 
         st.session_state.practice_result = results
+        st.session_state.practice_answers = dict(answers)  # 结果区要显示「你的答案」
         st.session_state.practice_graded = signature  # 标记这一轮已经判过
         st.toast("判分完成", icon="🎯")
 
@@ -963,10 +1010,18 @@ def _tab_practice() -> None:
     st.divider()
     correct_count = sum(1 for ok in results if ok)
     st.metric("本次得分", f"{correct_count} / {len(results)}")
+    user_answers = st.session_state.get("practice_answers") or {}
     for index, (item, ok) in enumerate(zip(items, results), start=1):
         (st.success if ok else st.error)(f"第 {index} 题：{'答对了' if ok else '答错了'}")
-        st.caption(f"正确答案：{item.get('answer')}")
-        st.caption(f"解析：{item.get('explanation', '—')}")
+        # 选择题答案存的是选项编号，只显示 "B" 看不出内容 —— 补上选项原文；
+        # 填空答案包 $...$ 让公式渲染；解析也走 markdown。
+        st.markdown(
+            f"正确答案：{_answer_display(item, item.get('answer'))}"
+        )
+        st.markdown(
+            f"你的答案：{_answer_display(item, user_answers.get(item.get('id')))}"
+        )
+        st.caption(f"解析：{item.get('explanation') or '—'}")
 
 
 # ============================================================

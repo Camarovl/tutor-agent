@@ -78,7 +78,7 @@ ERROR_TYPE_LABELS = {
     "calculation_error": "计算失误（思路对，中间算错）",
     "method_wrong": "方法选错（用了不适用的解法）",
     "incomplete": "审题不全（漏条件、漏解）",
-    "unknown": "判不出（转人工选择）",
+    "unknown": "未能判断（请手动选择）",
 }
 
 #: difficulty 三个英文值 → 界面中文

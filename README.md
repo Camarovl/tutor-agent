@@ -168,33 +168,39 @@ python tests/offline_check.py
 
 ## Docker 运行
 
+镜像内置了数据初始化：**容器启动时会自动建库并灌入演示数据**（`seed_data.py` 幂等，
+库里已有知识点时自动跳过），不需要再手动执行 seed 命令。
+
 ```powershell
 # PowerShell
 docker build -t tutor-agent .
-docker run -d -p 8501:8501 -e LLM_BASE_URL="https://..." `
-           -e LLM_API_KEY="sk-..." -e LLM_MODEL=xxx `
+docker run -d -p 8501:8501 `
+           -e LLM_BASE_URL="https://..." -e LLM_API_KEY="sk-..." -e LLM_MODEL=xxx `
            -v "${PWD}\data:/app/data" --name tutor tutor-agent
-docker exec tutor python seed_data.py
 ```
 
 ```bash
 # Linux / macOS
 docker build -t tutor-agent .
-docker run -d -p 8501:8501 -e LLM_BASE_URL="https://..." \
-           -e LLM_API_KEY="sk-..." -e LLM_MODEL=xxx \
+docker run -d -p 8501:8501 \
+           -e LLM_BASE_URL="https://..." -e LLM_API_KEY="sk-..." -e LLM_MODEL=xxx \
            -v "$(pwd)/data:/app/data" --name tutor tutor-agent
-docker exec tutor python seed_data.py
 ```
+
+打开 <http://localhost:8501> 即可使用。没有 API Key 时可以加 `-e TUTOR_BACKEND=stub`，
+页面会用内置示例数据跑通流程。
 
 | 项 | 值 |
 |---|---|
 | 端口 | 8501 |
-| 持久化路径 | 容器内 `/app/data/app.db`，通过 `-v` 映射到宿主机 `./data` |
+| 持久化路径 | 容器内 `/app/data/app.db`，通过 `-v` 映射到宿主机 `./data`；不挂卷则数据随容器删除 |
 | 环境变量 | `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` 用 `-e` 传入，镜像内不含任何密钥 |
-| 首次进入容器 | 需执行一次 `python seed_data.py` 建库灌数据 |
+| 数据初始化 | 启动时自动执行 `python seed_data.py`（幂等）；要重灌演示数据用 `docker exec tutor python seed_data.py --reset-demo` |
+| 容器内自检 | `docker exec tutor python tests/offline_check.py`（镜像内含 `tests/`，不联网即可跑 19 项） |
+| 健康检查 | 镜像内置 `HEALTHCHECK`，探测 `/_stcore/health` |
 
 ⚠️ **Dockerfile 尚未经过实机构建验证**（开发环境没有安装 Docker）。这条已列入
-[docs/limitations.md](docs/limitations.md)，在装有 Docker 的机器上首次构建时如遇报错请以文档为准修正。
+[docs/limitations.md](docs/limitations.md)，在装有 Docker 的机器上首次构建时如遇报错请以此为准修正。
 
 ---
 

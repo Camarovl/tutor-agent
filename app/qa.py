@@ -1,6 +1,6 @@
 """功能① 知识点问答 —— 检索本地知识点 → 拼提示词 → 调模型 → 返回 markdown。
 
-契约：docs/interfaces.md 第四节
+职责：知识点问答。
 
 分层：本文件发请求一律经 app/llm_client.py；数据一律经 app/knowledge.py；
       提示词一律经 app/prompts.py。本文件不写 SQL、不 import openai。

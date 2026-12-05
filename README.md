@@ -11,7 +11,7 @@
 ```
 
 学科限定为**高等数学**（同济教材章节体系）。收窄范围才能把知识点组织起来、让错题归类合理、
-使生成的练习真正落在薄弱点上。
+使练习真正落在薄弱点上。
 
 ### 四个功能板块
 
@@ -47,11 +47,11 @@ Python 3.11+     运行环境
 Streamlit        界面（纯 Python，无前端框架）
 SQLite           单文件数据库，裸 SQL，不用 ORM
 openai SDK       走 OpenAI 兼容协议对接任意模型服务
-Altair           掌握度对比图表（Streamlit 官方图表栈）
+Altair           掌握度对比图表（Streamlit 内置图表库）
 Docker           容器化交付
 ```
 
-不使用 LangChain / LlamaIndex 等 AI 框架，直接调用 openai SDK。
+直接调用 openai SDK，不引入额外的 AI 框架。
 
 ### 分层
 
@@ -84,9 +84,7 @@ app/
 │   ├── question_bank.json  练习题库（30 道，覆盖各知识点）
 │   └── demo_wrong_questions.json  演示错题（30 道）
 ├── docs/
-│   ├── README.md           文档导航（四份文档各读什么）
-│   ├── design.md           方案设计与取舍
-│   ├── interfaces.md       模块接口（函数名 / 参数 / 返回值）
+│   ├── design.md           方案设计
 │   ├── issues.md           开发中遇到的问题与解决方式
 │   └── limitations.md      已知问题与未完成部分
 ├── tests/offline_check.py  离线自检（19 项，不需要联网）
@@ -199,8 +197,10 @@ docker run -d -p 8501:8501 \
 | 容器内自检 | `docker exec tutor python tests/offline_check.py`（镜像内含 `tests/`，不联网即可跑 19 项） |
 | 健康检查 | 镜像内置 `HEALTHCHECK`，探测 `/_stcore/health` |
 
-⚠️ **Dockerfile 尚未经过实机构建验证**（开发环境没有安装 Docker）。这条已列入
-[docs/limitations.md](docs/limitations.md)，在装有 Docker 的机器上首次构建时如遇报错请以此为准修正。
+✅ **已实机验证**（Docker Desktop 29.9.3 / WSL2 后端 / Linux 容器）：
+`docker build` 成功；用空数据卷启动时自动补齐数据文件并完成初始化；
+健康检查为 `healthy`；容器内 `python tests/offline_check.py` 19 项全部通过；
+页面访问与真实模型调用均正常。
 
 ---
 
@@ -215,9 +215,9 @@ docker run -d -p 8501:8501 \
 | V5 | ③ 页查看掌握度表 | 全部知识点出现（含从没练过的），薄弱项标出且不霸占排行 |
 | V6 | ④ 页做题并故意答错 | 判分正确、该知识点掌握度下降、题目回流错题本 |
 | V7 | `python tests/offline_check.py` | 全部通过（共 19 项），退出码 0 |
-| V8 | `docker run` 后浏览器打开 8501 | 完整可用（待实机验证） |
+| V8 | `docker run` 后浏览器打开 8501 | 完整可用（已在 Docker Desktop 上实测） |
 
-状态：V1~V7 已在开发机上逐项验证通过；V8（Docker）需在装有 Docker 的机器上验证一次。
+状态：V1~V8 均已验证 —— V1~V7 在本机逐项操作通过，V8 在 Docker Desktop 上构建并运行通过。
 
 ---
 
@@ -239,5 +239,5 @@ docker run -d -p 8501:8501 \
 ## 已知问题与未完成部分
 
 已知问题与未完成部分见 [docs/limitations.md](docs/limitations.md)；
-开发中遇到的问题与解决方式见 [docs/issues.md](docs/issues.md)。
-完整文档导航（方案设计 / 接口 / 踩坑 / 未完成）见 [docs/README.md](docs/README.md)。
+开发中遇到的问题与解决方式见 [docs/issues.md](docs/issues.md)；
+方案设计见 [docs/design.md](docs/design.md)。

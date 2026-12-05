@@ -318,7 +318,7 @@ def check_validators(report: Report, chapters: list[dict] | None) -> None:
     missing_payload.pop("confidence")
     missing_payload.pop("error_type")
 
-    # 与 docs/interfaces.md 第六节逐条对应：9 条拦截项 + 6 个类型/正向用例。
+    # 覆盖错题抽取校验器的 9 条拦截项 + 6 个类型/正向用例。
     cases = [
         ("合法草稿", dict(base), None),
         ("不是 JSON 对象", ["not", "a", "dict"], ("JSON 对象",)),

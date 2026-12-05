@@ -583,7 +583,7 @@ FROM llm_log
 
 
 def mastery_rows() -> list[dict]:
-    """每个知识点的掌握度聚合行，11 列，顺序见 interfaces.md 第一节。
+    """每个知识点的掌握度聚合行，11 列，列顺序固定，改动需同步调用方。
 
     包含从没练过的知识点（attempts=0，各系数与 mastery 为 0.0，
     status 为「样本不足」）——契约要求这些行必须出现，否则界面缺行。

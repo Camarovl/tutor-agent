@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS knowledge_point (
     name         TEXT NOT NULL UNIQUE,   -- 如「洛必达法则」
     chapter_id   TEXT NOT NULL,
     explain      TEXT,                   -- 讲解/定义，可为空
-    created_from TEXT,                   -- 来源：qa / intake，便于回溯
+    created_from TEXT,                   -- 来源标记，当前只写 intake（qa 为预留值）
     created_at   TEXT NOT NULL DEFAULT (datetime('now','localtime')),
     FOREIGN KEY (chapter_id) REFERENCES chapter(id)
 );

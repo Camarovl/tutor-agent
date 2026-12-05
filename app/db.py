@@ -1,12 +1,6 @@
-"""数据访问层 —— 🔴 全项目唯一允许碰数据库的文件。
+"""数据访问层 —— 全项目唯一直接操作数据库的文件。
 
-分层约束（见 app/README.md）：
-- 本文件之外任何地方都不许写 SQL；要数据一律调这里的函数。
-- 所有 SQL 一律用 `?` 占位参数化，禁止 f-string / 字符串拼接。
-- 表结构见根目录 schema.sql。
-
-SQLite 是 Python 自带的：不用安装、没有服务进程，
-数据库就是 data/app.db 这个文件，第一次连接时自动创建。
+SQL 一律 `?` 参数化；表结构见根目录 schema.sql。
 """
 
 from __future__ import annotations
@@ -134,9 +128,9 @@ def insert_chapters(chapters: list[dict]) -> int:
     """灌入 15 个归类抽屉（🔴 不是知识点库）。
 
     可重复运行：先清空 chapter 再灌，第二次跑不会撞 UNIQUE 约束。
-    注意 knowledge_point 通过外键指向 chapter，所以清空前必须先把
-    依赖它们的行一并处理 —— 这里用 DELETE 清全表，外键 ON DELETE CASCADE
-    会连带清掉挂在章节下的知识点。章节重灌本来就意味着知识框架重置。
+    注意 knowledge_point 通过外键指向 chapter，且该外键没有 ON DELETE CASCADE：
+    库里已有知识点时本函数会因外键约束失败。需要重灌时应重建整个数据库
+    （seed_data.py 只在章节表为空时灌入）。
 
     参数 chapters: [{"id":..., "name":..., "brief":...}, ...]
     返回: 实际写入的行数
@@ -488,8 +482,8 @@ def find_kp_by_id_or_name(kp_id: str, name: str) -> dict | None:
 # ============================================================
 # 掌握度与调用统计（只读）
 #
-# 🔴 这两段 SQL 与 app/profile.py 保持一致，语义完全相同。
-#    profile.py 只负责把这些行转成 DataFrame 与业务判断，不再自己写 SQL。
+# 🔴 掌握度与调用统计的 SQL 都集中在这里；app/profile.py 只把这些行
+#    转成 DataFrame 并做业务判断，不写 SQL。
 # ============================================================
 
 #: 掌握度聚合查询。
@@ -586,7 +580,7 @@ def mastery_rows() -> list[dict]:
     """每个知识点的掌握度聚合行，11 列，列顺序固定，改动需同步调用方。
 
     包含从没练过的知识点（attempts=0，各系数与 mastery 为 0.0，
-    status 为「样本不足」）——契约要求这些行必须出现，否则界面缺行。
+    status 为「样本不足」）——界面依赖这些行必须出现，否则缺行。
 
     🔴 本函数只取数据，不做 DataFrame 转换与四舍五入；那些归 profile.py。
     """

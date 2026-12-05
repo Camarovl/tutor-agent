@@ -1,4 +1,4 @@
-# 密钥与本机配置（一律不入库）
+# 密钥与本地配置（不入库）
 .env
 .env.local
 *.pem
@@ -12,7 +12,7 @@ __pycache__/
 venv/
 env/
 
-# 数据库与用户上传（评审跑 seed_data.py 会重新生成）
+# 数据库与用户上传（运行 seed_data.py 会重新生成）
 data/*.db
 data/*.db-journal
 data/*.sqlite3
@@ -28,7 +28,3 @@ Thumbs.db
 # 日志与临时文件
 *.log
 tmp/
-.commit-msg.txt
-
-# 临时提交信息文件（不要入库）
-.cm

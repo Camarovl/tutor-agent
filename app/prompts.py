@@ -1,16 +1,6 @@
-"""所有提示词集中在这里 —— 纯字符串常量 + 拼装函数。
+"""所有提示词集中在这里。
 
-
-三条硬约束（见 app/README.md）：
-- 不发网络请求：那是 app/llm_client.py 的事
-- 不读写数据库：数据与候选由 qa.py / intake.py 查好当参数传进来
-- 不 import llm_client：否则形成循环依赖
-
-本文件只做两件事：
-1. 存"话术"（角色设定、四段结构、字段说明、枚举判别例子）
-2. 把"这次的数据"（问题、答案、章节候选、已有知识点）拼成 messages
-
-产物统一是 list[dict]，直接喂给 llm_client.chat()。
+产物统一是 list[dict]，可直接传给 llm_client.chat()。
 """
 
 from __future__ import annotations
@@ -199,7 +189,7 @@ def build_intake_system(
 
     🔴 候选列表必须每次现查现传：知识点会随使用增长，新长出来的点下一次就该出现在候选里。
        章节固定 15 个，永远全量注入 —— 不给全，模型就会编造 chapter_id
-       （实测出现过 "微积分-不定积分" 这种编出来的 id）。
+       （曾出现模型编造 id 的情况，如「微积分-不定积分」）。
     """
     parts = [_INTAKE_RULES, _format_chapters(chapters), _format_kps(known_points)]
     return "\n".join(part for part in parts if part)
@@ -267,7 +257,7 @@ def _format_kps(known_points: list[dict] | None) -> str:
 
 
 # ============================================================
-# ③ 统一出口（供排查用）
+# ③ 统一出口
 # ============================================================
 
 def prompt_manifest() -> dict[str, str]:

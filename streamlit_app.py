@@ -1,22 +1,4 @@
-"""界面入口 —— 学习辅导 AI 助教 · 高等数学（Streamlit）。
-
-
-三条硬规矩（本文件的自查口径，改代码前先看这三条）
-------------------------------------------------------------
-1. 🔴 不写 SQL。要数据一律调 backend.xxx()，SQL 只在 app/db.py 里。
-2. 🔴 不发网络请求。全项目只有 app/llm_client.py 能发，
-   所以这里不 import openai / requests / httpx / urllib。
-3. 🔴 不引 HTML/CSS/JS 或前端框架。视觉全部走 Streamlit 原生组件；
-   样式集中在 app/ui_theme.py 一处注入，本文件不写 <style>。
-
-两种展示状态
-------------------------------------------------------------
-正常：只给「使用者」看的东西 —— 章节 / 知识点 / 错题 / 讲解风格、
-      业务提示、可自救的下一步。
-调试（TUTOR_DEBUG=1）：显示模块接入状态、逐函数状态、
-      模型配置缺项、契约守卫报错、异常原文。
-判断标准：这句话是在告诉使用者当前状态，还是在给开发者指路？后者归调试。
-"""
+"""界面入口 —— 学习辅导 AI 助教 · 高等数学（Streamlit）。"""
 
 from __future__ import annotations
 
@@ -38,9 +20,9 @@ SUBJECT = "高等数学"
 #: 调试开关：默认关闭。开启后显示模块接入状态、模型配置缺项、异常原文等调试信息。
 _DEBUG = os.environ.get("TUTOR_DEBUG", "").strip().lower() in {"1", "true", "yes", "on"}
 
-#: 后端异常/说明串里这些片段属于「开发者信息」，非调试模式要过滤掉。
+#: 后端异常/说明串里这些片段属于技术细节，非调试模式要过滤掉。
 _TECH_HINT_RE = re.compile(
-    r"python|seed_data|\.py\b|\.env|未接入|app/|sqlite|契约|TODO|None",
+    r"python|seed_data|\.py\b|\.env|未接入|app/|sqlite|约定|TODO|None",
     re.IGNORECASE,
 )
 
@@ -117,9 +99,8 @@ def _count_up(slot, label: str, value: int, steps: int = 6, delay: float = 0.04)
 def _user_text(raw: str, fallback: str) -> str:
     """把后端抛出的说明串转成使用者能读的句子。
 
-    后端为了排障会在错误里写「先运行 python seed_data.py」「app/xxx.py」这类
-    开发者信息 —— 那是给我们看的，不是给使用者看的。非调试模式按句过滤，
-    只留业务原因；一句话都留不下时用 fallback。
+    后端错误信息里可能带「先运行 python seed_data.py」「app/xxx.py」这类技术信息。
+    非调试模式按句过滤，只留业务原因；一句话都留不下时用 fallback。
     """
     text = str(raw or "").strip()
     if not text:
@@ -136,7 +117,7 @@ def _user_text(raw: str, fallback: str) -> str:
 
 
 def _practice_note(note: str) -> str:
-    """出题来源说明：后端可能带「还没跑 seed_data.py」「未接入生成」这类字眼。"""
+    """出题来源说明：后端可能带「还没跑 seed_data.py」这类技术字眼。"""
     text = (note or "").strip()
     if _DEBUG or not text:
         return text
@@ -348,7 +329,7 @@ def _sidebar() -> None:
             st.rerun()
 
         if _DEBUG:
-            st.caption("v0.5 · 调试模式（TUTOR_DEBUG=1）")
+            st.caption("调试模式（TUTOR_DEBUG=1）")
 
 
 # ============================================================
@@ -545,12 +526,11 @@ def _tab_intake() -> None:
     if suggestion_labels:
         st.session_state.setdefault(f"i{seq}_new", suggestion_labels)
 
-    # 🔴 不用 st.form：表单内的控件值在提交前不会写回 session_state，
-    #    Streamlit 的自动化测试也改不动它们 —— 验收时没法端到端验证。
+    # 🔴 不用 st.form：表单里的控件值在提交前不会写回 session_state。
     with st.container(border=True):
         # 🔴 识别结果只展示、不给改：直接渲染成数学公式让人核对。
         #    LaTeX 源码对普通用户没有意义（看不懂，也就改不对），
-        #    识别错了就重新拍照 / 重新手输，不要在源码上打补丁。
+        #    识别错误时重新拍照或手输，不提供源码编辑。
         _readonly_preview(draft.question_text, "题干")
         col_a, col_b = st.columns(2)
         with col_a:
@@ -624,7 +604,7 @@ def _tab_intake() -> None:
             degraded=False,
         )
         try:
-            backend.commit(draft_out)  # 入库成功；提示里不再用数据库 id
+            backend.commit(draft_out)  # 入库成功；提示里不出现数据库 id
         except ValueError as exc:
             # 业务规则（做对拒收 / 没挂知识点 / 题干为空 / 重复提交）由后端给出人话
             st.error(_user_text(str(exc), "这道题暂时没法入库，请检查填写内容。"))
@@ -757,7 +737,7 @@ def _recent_intake() -> None:
                     st.rerun()
                 else:
                     if backend.sources().get("delete_wrong_question") != "real":
-                        # 统一入口还没接上真实实现
+                        # 未接入真实实现时，界面给出示例模式提示
                         st.info("当前是示例模式，不会真的删除数据。")
                     else:
                         st.error("删除没成功：这道题可能已经被删掉了，刷新页面再看。")
@@ -816,7 +796,7 @@ def _tab_mastery() -> None:
     )
 
     # 最薄弱：只在「未掌握 / 基本掌握」里挑掌握度最低的（样本不足不参与）
-    # NaN 兜底：契约要求 0.0，但真实实现很容易因为除零/LEFT JOIN 给 NaN，
+    # NaN 兜底：界面要求 0.0，但真实实现很容易因为除零/LEFT JOIN 给 NaN，
     # 而 st.progress(NaN) 会直接抛异常把整页打挂 —— 这里统一压到 [0, 1]。
     def _ratio(value) -> float:
         if pd.isna(value):
@@ -916,7 +896,7 @@ def _tab_practice() -> None:
         st.session_state.practice_result = None
         st.session_state.practice_answers = {}
         st.session_state.practice_graded = None  # 新一轮，重新允许提交
-        # 记住最近几轮出过的题（滚动保留 3 轮），下次出题时排在最末
+        # 记住最近出过的题（最多保留 12 个题目 id），下次出题时排在最末
         st.session_state.practice_seen_ids = (
             seen_ids + [item.get("id") for item in items]
         )[-12:]

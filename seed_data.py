@@ -1,27 +1,14 @@
-"""一键建库 + 灌入归类抽屉与演示数据。
-
+"""一键建库 + 灌入章节与演示数据。
 
 用法：
-
     python seed_data.py                 # 建表 + 章节 + 演示数据（空库时才灌）
-    python seed_data.py --skip-demo     # 只建表 + 章节（真实使用）
-    python seed_data.py --reset-demo    # 删掉 data/app.db 重建，再灌演示数据
+    python seed_data.py --skip-demo     # 只建表 + 章节
+    python seed_data.py --reset-demo    # 删库重建后再灌演示数据
 
-演示数据的规模（评审不需要自己造数据就能跑通主流程）：
+演示数据：30 道错题、10 个知识点、30 道题库题，另生成练习记录与调用日志。
+库已初始化时跳过；随机数使用固定种子，每次生成结果一致。
 
-    30 道错题（`data/demo_wrong_questions.json`）
-    10 个知识点（由错题经 `knowledge.find_or_create()` 长出来，不预置）
-    30 道题库题（`data/question_bank.json`，每个知识点 3 道）
-    40 条模型调用日志（只用于让指标卡有数）
-    每个知识点 3~8 条练习记录，其中 2 个只给 1~2 条（样本不足档）
-
-可重复运行：已经有知识点时默认模式跳过，不清库、不覆盖真实记录。
-随机数用固定种子，任何人跑出来的分布都一样 —— 演示可复现。
-
-⚠️ 为什么章节只在空库时灌：`db.insert_chapters()` 的实现是先
-`DELETE FROM chapter` 再插入，而 `knowledge_point.chapter_id` 的外键没有
-`ON DELETE CASCADE`。所以库里有知识点之后再重灌章节会撞外键报错；
-要重灌就整库重建（`--reset-demo`）。
+章节只在章节表为空时灌入；需要重灌时用 --reset-demo 重建整库。
 """
 
 from __future__ import annotations
@@ -52,7 +39,11 @@ LLM_LOG_ROWS = 40
 # 步骤 1：章节
 # ============================================================
 def seed_chapters() -> int:
-    """chapter 表为空时灌入 15 个归类抽屉；已存在就跳过。返回本次写入数。"""
+    """chapter 表为空时灌入 15 个归类抽屉；已存在就跳过。返回本次写入数。
+
+    重灌章节需要重建整库（--reset-demo）：knowledge_point.chapter_id 的外键
+    没有 ON DELETE CASCADE，直接清空 chapter 会触发外键约束。
+    """
     existing = db.chapter_rows()
     if existing:
         print(f"· 章节：已有 {len(existing)} 个，跳过")

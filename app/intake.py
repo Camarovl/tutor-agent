@@ -1,14 +1,6 @@
-﻿"""功能② 错题录入与归类 —— 模型抽取 → 人工确认 → 落库。
+"""功能② 错题录入与归类 —— 模型抽取 → 人工确认 → 落库。
 
-校验规则见 app/schemas.py。
-
-三条硬性约定：
-1. 🔴 识别结果**永远**返回一个 IntakeDraft，失败也不抛异常 ——
-   界面在 st.button 回调里直接调用它，抛出去就是整页 traceback。
-   失败时 degraded=True + note 说明原因，界面显示空表单让人手填。
-2. 🔴 AI 不直接写库：模型只给"建议的知识点"，是否真的新建由
-   knowledge.find_or_create() 查重后决定。
-3. 🔴 只有用户点「确认入库」才会调 commit()。
+识别失败时返回空草稿供手填，不抛异常；知识点由模型给建议，经确认后才落库。
 """
 
 from __future__ import annotations
@@ -21,8 +13,8 @@ from typing import Any, Callable
 
 from app import db, knowledge, llm_client, prompts
 
-#: app/schemas.py 的校验器（已随 main 落地）。导入失败不影响本模块可用性 ——
-#: 退回到本文件的 _build_validator() 兜底，两条路径规则一致（见契约第六节）。
+#: app/schemas.py 的校验器。导入失败不影响本模块可用性 ——
+#: 退回到本文件的 _build_validator() 兜底，拦截项与 app/schemas.py 保持一致。
 try:
     from app.schemas import make_intake_validator as _schemas_make_intake_validator
 except Exception:  # noqa: BLE001 —— 未落地 / 导入期报错都退兜底
@@ -43,7 +35,7 @@ _KP_INJECT_LIMIT = 30
 
 #: 是否按"题干内容"做错题去重。
 #: True  → 同一道题重复录入会合并成一行，error_count +1（走 db.upsert_wrong_question_by_source）
-#: False → 每次都插一条新记录（决策 3 的字面行为）
+#: False → 每次都插一条新记录
 _DEDUPE_BY_CONTENT = True
 
 #: 两个枚举顺序固定，改动需同步校验器与界面
@@ -56,7 +48,7 @@ ERROR_TYPES = (
 )
 DIFFICULTIES = ("easy", "medium", "hard")
 
-#: knowledge_ids 最多几个（契约限制）
+#: knowledge_ids 最多几个
 _MAX_KNOWLEDGE_IDS = 3
 
 #: solution_steps 最少几步（少于这个数视为识别失败，会被校验器打回）
@@ -64,7 +56,7 @@ _MIN_SOLUTION_STEPS = 2
 
 
 # ============================================================
-# 草稿数据结构 —— 字段与契约第五节一一对应
+# 草稿数据结构 —— 字段与 IntakeDraft 一一对应
 # ============================================================
 @dataclass
 class IntakeDraft:
@@ -86,8 +78,8 @@ class IntakeDraft:
     degraded: bool = False
     note: str = ""
 
-    #: 扩展字段（契约之外，界面目前不读）：学生答案与参考答案看起来一致时置 True。
-    #: 作用有两个：commit() 用它拒绝入库；界面将来可以用它隐藏「确认入库」按钮。
+    #: 扩展字段（界面目前不读）：学生答案与参考答案看起来一致时置 True。
+    #: commit() 用它拒绝「看起来已经做对」的题入库。
     looks_correct: bool = False
 
 
@@ -121,10 +113,10 @@ def _degraded(reason: str, source: str = "text", *, looks_correct: bool = False)
 # ============================================================
 # 校验器
 # ============================================================
-#: app/schemas.py 已就位，默认走它的 make_intake_validator。
+#: 默认使用 app/schemas.py 的 make_intake_validator。
 #: 本文件的 _build_validator() 只在「schemas 导入失败」或「构造时读不到章节/知识点」时兜底。
-#: ⚠️ 两条路径的规则必须一致（契约第六节拦截项）；校验器的版本要求 solution_steps 非空即可，
-#:    本文件兜底版要求 ≥2 步 —— 更严，但只在兜底时生效，不影响正常路径。
+#: ⚠️ 两条路径的拦截项必须一致；app/schemas.py 只要求 solution_steps 是非空数组，
+#:    本文件兜底版要求 ≥2 步，更严，但只在兜底时生效。
 
 
 def _make_validator(
@@ -144,7 +136,7 @@ def _build_validator(
     allowed_kp_ids: set[str],
     allowed_chapter_ids: set[str],
 ) -> Callable[[dict], str | None]:
-    """临时校验器：照契约第六节的拦截项实现。
+    """本地校验器：拦截项与 app/schemas.py 保持一致。
 
     返回 None 表示合规；返回字符串表示不合规，这个字符串会被 chat() 回喂给模型重试。
     消息要写成"模型看得懂的指令"，不是给人看的报错。
@@ -466,7 +458,7 @@ def analyze_image(image_bytes: bytes, extra_note: str = "") -> IntakeDraft:
             source="image",
         )
     except llm_client.VisionUnsupported:
-        # 模型不支持图片：这是可预期的情况，不是故障（见 docs/limitations.md 第 13 条）
+        # 模型不支持图片：这是可预期的情况，不是故障（属于模型能力限制）
         return _degraded(
             "当前模型不接受图片输入，请改用手输题干。",
             source="image",
@@ -486,7 +478,7 @@ def _resolve_kp_ids(draft: Any) -> list[str]:
 
     - knowledge_ids：用户/模型选中的已有知识点，过滤掉不存在的
     - new_concepts：模型建议新建的，交给 find_or_create() 查重后决定复用还是新建
-      🔴 AI 不直接写库，这一句是那条红线的落点
+      AI 输出不直接写库，由这里统一落库。
     """
     kp_ids: list[str] = []
 

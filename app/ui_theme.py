@@ -1,28 +1,6 @@
-"""纸张 / 新粗野主义（neo-brutalist）材质层 —— 只做外观，可整段删除回退。
+"""纸张风格视觉层：CSS 注入与展示辅助函数（LaTeX 降级、按公式边界截断）。
 
-================================================================
-参考的视觉语言
-================================================================
-米色纸底 + 细网格、2px 墨线描边、硬投影（错位黑块）、
-低饱和的薄荷 / 粉 / 蓝 / 卡其色块、方正小圆角、加粗标题、
-小号大写分组标签。没有任何插画或图形元素，靠线、块、留白立层级。
-
-================================================================
-为什么必须注入 CSS
-================================================================
-Streamlit 只开放四个主题色，border/阴影/硬投影/网格底/标签页造型
-都不在配置面上，组件是 React 渲染的，只能注入一段 CSS 改外观。
-仓库 `streamlit_app.py` 文件头写着「不写 unsafe_allow_html、不塞 <style>」，
-所以做折中：全部 CSS 只在本文件，`streamlit_app.py` 只加两行。
-
-回退：删本文件 + `.streamlit/config.toml` + `streamlit_app.py` 那两行，
-界面回到纯原生样式，业务代码一行不用改。
-
-================================================================
-注意
-================================================================
-· 只改视觉，不动任何逻辑、数据、函数签名、文案与组件数量。
-· 告警块不要用 backdrop-filter；stAlertContent* 自带底色，必须单独覆盖。
+只做外观；删除本文件与 .streamlit/config.toml 后界面回到原生样式。
 """
 
 from __future__ import annotations
@@ -119,12 +97,8 @@ hr{ border:none !important; border-top:var(--line) !important; margin:1rem 0 !im
 }
 
 /* ---------- 卡片 ----------
-   ⚠️ Streamlit 1.67 已不再产出 data-testid="stVerticalBlockBorderWrapper"
-   （扫前端 bundle 0 次命中），所以 st.container(border=True) 只能沿用
-   它自带的细边框。这里保留旧选择器兼容老版本 Streamlit。
-
-   曾经试过用 :has() 给「含公式的元素块」补纸卡，但那会把练习题干里
-   的行内公式（$...$）也一起套上黑框+投影，属于过度命中，已撤回。 */
+   新版本 Streamlit 不再产出 data-testid="stVerticalBlockBorderWrapper"，
+   这里保留旧选择器兼容老版本。 */
 [data-testid="stVerticalBlockBorderWrapper"]{
   background: var(--card) !important;
   border: var(--line) !important;
@@ -188,12 +162,11 @@ hr{ border:none !important; border-top:var(--line) !important; margin:1rem 0 !im
   box-shadow: var(--shadow-sm) !important;
 }
 
-/* ---------- 进度条（按 Streamlit 1.67 真实 DOM 精确命中） ----------
+/* ---------- 进度条 ----------
    结构：stProgress
            ├─ div（文字标签，StreamlitMarkdown）
            └─ [role=progressbar] > [data-testid=stProgressBarTrack] > div（填充）
-   之前用 stProgress > div 泛匹配，把「文字块」也压成 10px 高并加上边框，
-   文字溢出到进度条里、又被填充块盖住 —— 这里只对轨道和填充生效。 */
+   只对轨道和填充生效，避免泛匹配把文字标签一起压缩。 */
 [data-testid="stProgress"]{ background: transparent !important; border:none !important; height:auto !important; }
 [data-testid="stProgress"] > div:first-child{
   height:auto !important; background: transparent !important;

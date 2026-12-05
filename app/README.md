@@ -15,8 +15,3 @@
 
 根目录 `.streamlit/config.toml` 也是视觉层（Streamlit 主题色）。
 
-工程约束：
-
-- 🔴 `streamlit_app.py`（界面层）不写 SQL、不发网络请求，只通过 `app/stubs.py` 暴露的统一入口调用后端。
-- 🔴 `ui_theme.py` 不碰业务逻辑、SQL、网络与 `session_state`，只产出 CSS。
-- 删除 `ui_theme.py` 与 `.streamlit/config.toml` 后界面回到原生样式，功能不受影响。

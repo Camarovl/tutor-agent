@@ -1,4 +1,4 @@
-"""离线自检 —— 不联网、不需要模型服务，先确认「地基」是好的。
+"""离线自检 —— 不联网、不需要模型服务，先确认核心逻辑正常。
 
 
 用法：
@@ -14,7 +14,7 @@
     □ 错题抽取校验器：非法 JSON/缺字段/越界 id/错误枚举/越界 confidence 都被拦住
     □ 未配置密钥：明确列出缺项，is_configured() 为 False，且不抛异常
     □ 降级链路：假模型连续失败 → 带原因重试 2 次 → 降级（并验证第 2 次成功即采用）
-    □ 落库原型：已有 id 过滤、new_concepts 查重、非法章节/ID 丢弃后写入临时库
+    □ 落库链路：已有 id 过滤、new_concepts 查重、非法章节/ID 丢弃后写入临时库
     □ 掌握度：LEFT JOIN 全量、三因子、最终封顶、四档、排序、weak_points
     □ 练习校验器：题型/选项/答案/kp_ids/章节/难度
     □ 指标卡/出题/判分/回写：summary_text 6 键、题库选池、grade、record_result
@@ -27,8 +27,8 @@
     🔴 自检不会写 data/app.db，只读它；临时库跑完删除。
 
 🔴 本项目没有「知识点数据文件」—— 知识点是运行时从真实错题里长出来的
-（设计约束，见 docs/design.md）。这里检查的是章节抽屉（data/chapters.json）、题库，
-以及数据库里已经长出来的知识点，不要为了凑检查项去预置知识点库。
+（见 docs/design.md）。这里检查的是章节抽屉（data/chapters.json）、题库，
+以及数据库里已经长出来的知识点。
 
 Windows 中文控制台默认 GBK，打印 ✅/❌ 会抛 UnicodeEncodeError 导致退出码 1，
 所以开头先 reconfigure。脚本不 import streamlit / pandas，保持离线可跑。
@@ -77,7 +77,7 @@ QUESTION_TYPES = {"choice", "fill"}
 
 
 class Report:
-    """一行一项的体检记录，最后统一汇总。"""
+    """一行一项的检查记录，最后统一汇总。"""
 
     def __init__(self) -> None:
         self.passed = 0
@@ -272,7 +272,7 @@ def check_validators(report: Report, chapters: list[dict] | None) -> None:
     """用一组畸形输入验证 make_intake_validator()，确认拦得住且说得出原因。
 
     章节通过临时替换私有 _default_chapter_ids 注入，不依赖 data/app.db；
-    公开签名必须保持契约定死的 (allowed_kp_ids)。
+    公开签名固定为 (allowed_kp_ids)。
     """
     try:
         from app import schemas
@@ -433,11 +433,11 @@ def check_config(report: Report) -> None:
     source = stubs
     source_name = "stubs"
     try:
-        from app import llm_client  # 可选：feature/B 合并后才存在
+        from app import llm_client  # 可选：模块存在时才检查
         if callable(getattr(llm_client, "missing_config_keys", None)):
             source = llm_client
             source_name = "llm_client"
-    except Exception:  # noqa: BLE001 —— 模块还没合并时正常回落
+    except Exception:  # noqa: BLE001 —— 模块不存在时跳过
         pass
 
     with patch.dict(os.environ, {key: "" for key in required}):
@@ -600,21 +600,21 @@ def check_retry_chain(report: Report, chapters: list[dict] | None) -> None:
 
 
 # ============================================================
-# 落库原型（不改 db.py / intake.py，用临时库验证三步解析逻辑）
+# 落库链路（不改 db.py / intake.py，用临时库验证解析逻辑）
 # ============================================================
 def check_insert_prototype(report: Report, chapters: list[dict] | None) -> None:
     """验证落库链路：已有 id 过滤、new_concepts 查重、非法项丢弃。
 
-    生产落点由 intake.commit() 采用这段 resolve 逻辑；本测试只在临时库里
+    intake.commit() 使用同一段解析逻辑；本测试在临时库中验证
     调用现成的 db.insert_wrong_question()，不改任何其他模块文件。
     """
     if not chapters:
-        report.fail("落库原型：缺少章节数据，无法测试")
+        report.fail("落库链路：缺少章节数据，无法测试")
         return
     try:
         from app import knowledge
     except Exception as exc:  # noqa: BLE001
-        report.fail("落库原型：无法导入 app/knowledge.py", f"{type(exc).__name__}: {exc}")
+        report.fail("落库链路：无法导入 app/knowledge.py", f"{type(exc).__name__}: {exc}")
         return
 
     original_path = db.DB_PATH
@@ -625,7 +625,7 @@ def check_insert_prototype(report: Report, chapters: list[dict] | None) -> None:
         db.init_db()
         db.insert_chapters(chapters)
         existing_id = knowledge.find_or_create(
-            "原型已有知识点", chapters[0]["id"], context=None
+            "测试已有知识点", chapters[0]["id"], context=None
         )
 
         def resolve(data: dict) -> list[str]:
@@ -661,7 +661,7 @@ def check_insert_prototype(report: Report, chapters: list[dict] | None) -> None:
             return resolved
 
         data = {
-            "question_text": "原型题目",
+            "question_text": "测试题目",
             "student_answer": "1",
             "correct_answer": "3",
             "solution_steps": ["步骤一"],
@@ -670,8 +670,8 @@ def check_insert_prototype(report: Report, chapters: list[dict] | None) -> None:
             "source": "text",
             "knowledge_ids": [existing_id, "kp_missing", existing_id],
             "new_concepts": [
-                {"name": "原型新知识点", "chapter_id": chapters[0]["id"]},
-                {"name": "原型越界知识点", "chapter_id": "ch_not_exist"},
+                {"name": "测试新知识点", "chapter_id": chapters[0]["id"]},
+                {"name": "测试越界知识点", "chapter_id": "ch_not_exist"},
                 {"name": "", "chapter_id": chapters[0]["id"]},
                 "不是对象",
             ],
@@ -687,7 +687,7 @@ def check_insert_prototype(report: Report, chapters: list[dict] | None) -> None:
             problems.append(f"解析结果应为 2 个 kp_id（含已有 id），实际 {resolved}")
         if "kp_missing" in resolved:
             problems.append("非法已有 id 没被丢弃")
-        if not recent or recent[0]["question_text"] != "原型题目":
+        if not recent or recent[0]["question_text"] != "测试题目":
             problems.append("临时库里没有查到刚写入的错题")
         elif len(recent[0]["knowledge_points"]) != 2:
             problems.append(
@@ -695,20 +695,20 @@ def check_insert_prototype(report: Report, chapters: list[dict] | None) -> None:
                 f"{len(recent[0]['knowledge_points'])}"
             )
         kp_names = {row["name"] for row in db.list_kps()}
-        if "原型新知识点" not in kp_names:
+        if "测试新知识点" not in kp_names:
             problems.append("合法的 new_concept 没有长成知识点")
-        if "原型越界知识点" in kp_names:
+        if "测试越界知识点" in kp_names:
             problems.append("越界 chapter_id 的新概念被错误创建")
 
         if problems:
-            report.fail(f"落库原型：{len(problems)} 处不符合预期", "\n".join(problems))
+            report.fail(f"落库链路：{len(problems)} 处不符合预期", "\n".join(problems))
         else:
             report.ok(
-                "落库原型：非法 id 丢弃、new_concepts 查重、越界章节丢弃，"
+                "落库链路：非法 id 丢弃、new_concepts 查重、越界章节丢弃，"
                 f"错题 #{wq_id} 入库并挂 2 个知识点"
             )
     except Exception as exc:  # noqa: BLE001
-        report.fail("落库原型：执行失败", f"{type(exc).__name__}: {exc}")
+        report.fail("落库链路：执行失败", f"{type(exc).__name__}: {exc}")
     finally:
         db.DB_PATH = original_path
         for suffix in ("", "-journal", "-wal", "-shm"):
@@ -719,7 +719,7 @@ def check_insert_prototype(report: Report, chapters: list[dict] | None) -> None:
 # 掌握度与 weak_points（临时库，不碰 data/app.db）
 # ============================================================
 def check_mastery(report: Report, chapters: list[dict] | None) -> None:
-    """按契约第七节造数据，验证三因子、封顶、四档、排序与 weak_points。"""
+    """按掌握度规则造数据，验证三因子、封顶、四档、排序与 weak_points。"""
     if not chapters:
         report.fail("掌握度：缺少章节数据，无法测试")
         return
@@ -1441,7 +1441,7 @@ def check_schema(report: Report) -> None:
             report.ok(
                 "建表脚本：六张表齐全、外键开关生效、idx_wq_source 存在且 UNIQUE"
             )
-    except Exception as exc:  # noqa: BLE001 —— 体检脚本要把异常翻成一行结果
+    except Exception as exc:  # noqa: BLE001 —— 自检脚本要把异常翻成一行结果
         report.fail("建表脚本：执行失败", f"{type(exc).__name__}: {exc}")
     finally:
         db.DB_PATH = original_path

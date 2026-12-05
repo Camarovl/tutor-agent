@@ -6,8 +6,8 @@
 
 ## 为什么要有
 
-考核的工程维度包含「是否有基本的测试或自检手段」。这份脚本同时也是接手者或评审的
-**体检报告** —— 跑一遍就知道哪里不可用，比读代码快得多。
+核心逻辑（数据、SQL、校验器、判分）改动较频繁，跑一遍这个脚本就能确认有没有改坏，
+比人工点页面快得多。
 
 ## 怎么跑
 
@@ -46,15 +46,13 @@ python tests/offline_check.py
 
 - 真实模型生成练习题：当前出题只从本地题库选池，题库不足时不调用模型（见 `docs/limitations.md`）
 - Docker 从零复现：不属于本脚本职责
-- Streamlit 界面交互测试：投入产出比低，改为人工按 README 的验证清单逐项操作
+- Streamlit 界面交互测试：投入成本较高，改为人工按 README 的验证清单逐项操作
 
-## 约定
+## 说明
 
-- 脚本开头统一设置输出编码，避免中文 Windows 控制台打印 emoji 时抛 `UnicodeEncodeError`：
+脚本开头统一设置输出编码，避免中文 Windows 控制台打印 emoji 时抛 `UnicodeEncodeError`：
 
 ```python
 import sys
 sys.stdout.reconfigure(encoding="utf-8")
 ```
-
-- 自检项数变化时，同步更新 README 与其他文档里引用的「N 项」数字。

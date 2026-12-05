@@ -1,16 +1,6 @@
-"""模型调用封装 —— 全项目唯一允许发起网络请求的文件。
+"""模型调用封装 —— 全项目唯一发起网络请求的文件。
 
-职责：模型与视觉调用的唯一入口。
-
-硬性约束（分层不许打穿）：
-- 只有本文件可以 import openai、发起网络请求
-- qa.py / intake.py 只调用这里的函数，不直接碰 SDK
-- 提示词一律写在 prompts.py，本文件不写业务话术
-
-当前实现范围：
-- 文本：chat()，含 JSON 校验失败后的"带原因回喂重试"
-- 图片：vision()，模型不支持图片时抛 VisionUnsupported，由 intake 降级成手输
-- 记账：每次调用结束写一行 llm_log（db 不可用时静默跳过）
+文本与视觉调用都从这里进入；每次调用结束写一条 llm_log。
 """
 
 from __future__ import annotations
@@ -22,9 +12,6 @@ import re
 import sys
 from dataclasses import dataclass, field
 from typing import Any, Callable
-
-#: 本文件版本号。提示词/调用行为有较大变化时手动 +1，便于在群里对齐"你跑的是哪版"
-__version__ = "0.5.0"
 
 # ---------------------------------------------------------------------------
 # 配置：三项必填，没有默认值（代码里不许写死地址或密钥）
@@ -51,7 +38,7 @@ class VisionUnsupported(LLMError):
 
 @dataclass
 class LLMResult:
-    """一次调用的结果。字段名与契约一致。"""
+    """一次调用的结果。字段名固定。"""
 
     text: str = ""
     prompt_tokens: int = 0
@@ -81,7 +68,7 @@ def _warn(detail: str) -> None:
 
     🔴 为什么要分开：异常 message 会原样显示在界面上给用户看，
        环境变量名、文件名、token 数量这些词对用户毫无意义。
-       排障需要的细节留在 stderr（终端 / 日志）里给开发者看。
+       详细错误信息写入 stderr（终端 / 日志）。
     """
     try:
         print(f"[llm_client] {detail}", file=sys.stderr)
@@ -416,7 +403,7 @@ def chat(
 # ---------------------------------------------------------------------------
 
 #: 报错里出现这些字样时，判定为"模型不支持图片"，交给 intake 降级成手输。
-#: 这是启发式判断，偏脆弱 —— 已记录在 docs/limitations.md 第 13 条。
+#: 这是启发式判断，稳定性取决于供应商的报错文案。
 _VISION_UNSUPPORTED_HINTS = (
     "does not support image",
     "image input is not supported",
@@ -561,7 +548,7 @@ def _ensure_utf8_stdout() -> None:
 def _self_check(live: bool, image_path: str | None = None) -> int:
     _ensure_utf8_stdout()
     print("=" * 56)
-    print(f"模型服务配置检查（llm_client {__version__}）")
+    print("模型服务配置检查")
     print("=" * 56)
     print(f"  解释器         : {sys.executable}")
 

@@ -1,16 +1,6 @@
-"""大模型输出的校验器 —— 不合格的 JSON 不进业务层，先在这里被拦住。
+"""大模型输出的校验器 —— 不合格的 JSON 在这里被拦住。
 
-
-为什么需要这一层：
-    模型返回的 JSON 看起来像那么回事，但经常缺字段、把 difficulty 写成「简单」、
-    或者自己发明一个知识点 id / 章节 id。直接落库会把统计口径弄脏，而且错误
-    要等到掌握度页面才暴露。校验器把问题挡在入口，并把「具体哪里不对」回喂给
-    模型重试（见 app/llm_client.py 的 chat(validator=...)）。
-
-本文件只做纯校验：不读数据库、不发网络请求、不写库。
-    - 默认的章节候选集是唯一例外：make_intake_validator() 内部调用
-      _default_chapter_ids() 懒加载 app.knowledge.chapter_candidates()；
-      测试可以临时替换这个私有函数来注入章节，不改变公开签名。
+校验失败时返回可读原因，由 llm_client 回喂给模型重试。
 """
 
 from __future__ import annotations
@@ -60,7 +50,7 @@ def _default_chapter_ids() -> list[str]:
     """从知识层取 15 个章节 id。
 
     懒加载：只有 make_intake_validator() 需要章节时才碰数据库；
-    测试通过临时替换本函数注入章节，这样公开签名保持单参数。
+    测试通过替换本函数注入章节，公开签名保持单参数。
     """
     from . import knowledge  # 局部导入，避免 schemas 在导入期依赖数据库
 
@@ -131,7 +121,7 @@ def make_intake_validator(allowed_kp_ids: Any = None) -> Callable[[Any], str | N
         一个函数：输入模型解析后的 dict，合规返回 None，
         不合规返回一句中文错误描述（会被回喂给模型重试）。
 
-    校验顺序与契约第六节一致：
+    校验顺序固定：
         ① 是不是 JSON 对象
         ② 缺哪些必填字段（一次列全）
         ③ question_text 非空

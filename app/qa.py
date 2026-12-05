@@ -1,10 +1,4 @@
-"""功能① 知识点问答 —— 检索本地知识点 → 拼提示词 → 调模型 → 返回 markdown。
-
-职责：知识点问答。
-
-分层：本文件发请求一律经 app/llm_client.py；数据一律经 app/knowledge.py；
-      提示词一律经 app/prompts.py。本文件不写 SQL、不 import openai。
-"""
+"""功能① 知识点问答：检索本地知识点 → 拼提示词 → 调模型 → 返回 markdown。"""
 
 from __future__ import annotations
 
@@ -13,7 +7,7 @@ import sys
 
 from app import knowledge, llm_client, prompts
 
-#: retrieve_knowledge 的默认返回条数（契约里的 limit=4）
+#: retrieve_knowledge 的默认返回条数（默认 4 条）
 _DEFAULT_LIMIT = 4
 
 #: 命中片段里 explain 截断长度，避免把整段讲解塞进提示词
@@ -64,8 +58,7 @@ def retrieve_knowledge(question: str, limit: int = _DEFAULT_LIMIT) -> list[dict]
     """在已有知识点里找和问题相关的几条。
 
     为什么不用向量检索：知识点表规模小（几十到几百条），
-    2-gram 重叠已经够用，还不额外引入 embedding 依赖和一次网络请求
-    （见 docs/limitations.md 第 6 条：查重/检索都是启发式的，配人工确认兜底）。
+    2-gram 重叠已经够用，也不额外引入 embedding 依赖和网络请求。
 
     打分：名字命中权重 2，讲解命中权重 1；名字更重要，因为用户是照着名字问的。
 
@@ -163,7 +156,7 @@ def answer(
     """回答一个高等数学问题，返回 markdown。
 
     失败（LLMError）向上抛：界面已经做了 try/except，会把异常显示成
-    「这次调用失败了」并标记 source="error"，比在这里吞掉更容易排障。
+    「这次调用失败了」并标记 source="error"，比在这里吞掉更容易定位问题。
     """
     text = (question or "").strip()
     if not text:

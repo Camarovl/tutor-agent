@@ -1,6 +1,6 @@
 ﻿"""功能② 错题录入与归类 —— 模型抽取 → 人工确认 → 落库。
 
-契约：docs/interfaces.md 第五节
+校验规则见 app/schemas.py。
 
 三条硬性约定：
 1. 🔴 识别结果**永远**返回一个 IntakeDraft，失败也不抛异常 ——
@@ -46,7 +46,7 @@ _KP_INJECT_LIMIT = 30
 #: False → 每次都插一条新记录（决策 3 的字面行为）
 _DEDUPE_BY_CONTENT = True
 
-#: 契约第五节的两个枚举，顺序与 docs/interfaces.md 一致
+#: 两个枚举顺序固定，改动需同步校验器与界面
 ERROR_TYPES = (
     "concept_confusion",
     "calculation_error",

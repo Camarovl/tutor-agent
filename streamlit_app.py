@@ -786,7 +786,7 @@ def _tab_mastery() -> None:
     if missing_cols:
         if _DEBUG:
             st.error(
-                "mastery_table() 的返回列与 docs/interfaces.md 第一节不一致，缺："
+                "mastery_table() 的返回列与约定不一致，缺："
                 + "、".join(missing_cols)
             )
         return

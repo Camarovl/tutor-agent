@@ -171,7 +171,7 @@ def find_or_create(
     失败
         章节非法、名字为空 → 抛 ValueError（调用方负责降级，不要静默吞掉）
 
-    查找顺序（与 docs/interfaces.md 第二节一致）
+    查找顺序固定
         ① 先精确匹配名字（数据库层，最快也最准）
         ② 再拿全部知识点逐个做相似度判断（_is_same_concept）
         ③ 命中 → 直接返回已有 id，一个字节都不写

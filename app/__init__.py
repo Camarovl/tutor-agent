@@ -1,7 +1,7 @@
 """学习辅导 AI 助教 · 业务层包。
 
 各模块职责见本目录 README.md，
-函数签名以 ../docs/interfaces.md 为准。
+函数签名以 app/README.md 与各模块实现为准。
 
 分层约束（硬性）：
 - 本包内只有 llm_client.py 允许发起网络请求

@@ -11,7 +11,7 @@
 ```
 
 学科限定为**高等数学**（同济教材章节体系）。收窄范围才能把知识点组织起来、让错题归类合理、
-使生成的练习真正落在薄弱点上。
+使练习真正落在薄弱点上。
 
 ### 四个功能板块
 
@@ -51,7 +51,7 @@ Altair           掌握度对比图表（Streamlit 内置图表库）
 Docker           容器化交付
 ```
 
-不使用 LangChain / LlamaIndex 等 AI 框架，直接调用 openai SDK。
+直接调用 openai SDK，不引入额外的 AI 框架。
 
 ### 分层
 
@@ -84,9 +84,7 @@ app/
 │   ├── question_bank.json  练习题库（30 道，覆盖各知识点）
 │   └── demo_wrong_questions.json  演示错题（30 道）
 ├── docs/
-│   ├── README.md           文档导航（四份文档各读什么）
-│   ├── design.md           方案设计与取舍
-│   ├── interfaces.md       模块接口（函数名 / 参数 / 返回值）
+│   ├── design.md           方案设计
 │   ├── issues.md           开发中遇到的问题与解决方式
 │   └── limitations.md      已知问题与未完成部分
 ├── tests/offline_check.py  离线自检（19 项，不需要联网）
@@ -241,5 +239,5 @@ docker run -d -p 8501:8501 \
 ## 已知问题与未完成部分
 
 已知问题与未完成部分见 [docs/limitations.md](docs/limitations.md)；
-开发中遇到的问题与解决方式见 [docs/issues.md](docs/issues.md)。
-完整文档导航（方案设计 / 接口 / 踩坑 / 未完成）见 [docs/README.md](docs/README.md)。
+开发中遇到的问题与解决方式见 [docs/issues.md](docs/issues.md)；
+方案设计见 [docs/design.md](docs/design.md)。

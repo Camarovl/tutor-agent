@@ -47,7 +47,7 @@ Python 3.11+     运行环境
 Streamlit        界面（纯 Python，无前端框架）
 SQLite           单文件数据库，裸 SQL，不用 ORM
 openai SDK       走 OpenAI 兼容协议对接任意模型服务
-Altair           掌握度对比图表（Streamlit 官方图表栈）
+Altair           掌握度对比图表（Streamlit 内置图表库）
 Docker           容器化交付
 ```
 

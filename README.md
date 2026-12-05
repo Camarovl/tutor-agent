@@ -126,6 +126,8 @@ LLM_MODEL=                      # 模型名，与供应商文档写法一致
 LLM_MAX_TOKENS=4000             # 带思维链的模型需要较大值
 ```
 
+`LLM_TIMEOUT`、`LLM_TEMPERATURE` 为可选项，不填则使用默认值，说明见 `.env.example`。
+
 也可以直接导出环境变量：
 
 ```powershell

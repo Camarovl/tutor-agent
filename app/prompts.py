@@ -78,21 +78,7 @@ def build_qa_messages(
     style: str = "简洁",
     history: list[dict] | None = None,
 ) -> list[dict]:
-    """拼出问答用的 messages。
-
-    参数
-        question  用户这一轮的提问（已 strip）
-        hits      retrieve_knowledge() 的返回，最多 4 条，可为 None
-        subject   学科名，默认「高等数学」
-        style     界面选的「简洁」/「详细」
-        history   已清洗过的历史（只含 role/content，且首条不是 assistant）
-
-    返回
-        [{"role": "system", ...}, ...history, {"role": "user", ...}]
-
-    ⚠️ 历史必须已经清洗过：本函数不做过滤，只负责拼装。
-       清洗逻辑在 qa._clean_history()，那里会去掉界面加的 source 字段和失败提示。
-    """
+    """拼问答 messages：系统提示、检索到的知识点、对话历史与当前问题。"""
     style_hint = QA_STYLE_HINTS.get((style or "").strip(), QA_STYLE_FALLBACK)
     system = _QA_SYSTEM.format(subject=subject, style_hint=style_hint)
 
@@ -185,12 +171,7 @@ def build_intake_system(
     chapters: list[dict] | None = None,
     known_points: list[dict] | None = None,
 ) -> str:
-    """拼错题抽取的 system 提示词：固定规则 + 本次的章节候选与知识点候选。
-
-    🔴 候选列表必须每次现查现传：知识点会随使用增长，新长出来的点下一次就该出现在候选里。
-       章节固定 15 个，永远全量注入 —— 不给全，模型就会编造 chapter_id
-       （曾出现模型编造 id 的情况，如「微积分-不定积分」）。
-    """
+    """拼错题抽取的 system 提示词：固定规则 + 章节候选 + 知识点候选。"""
     parts = [_INTAKE_RULES, _format_chapters(chapters), _format_kps(known_points)]
     return "\n".join(part for part in parts if part)
 

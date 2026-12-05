@@ -538,14 +538,7 @@ def _replace_one_arg(text: str, command: str, render) -> str:
 
 
 def clip_math(text: str, limit: int = 160) -> str:
-    """按字符数截断，但**绝不在 $...$ 公式内部下刀**。
-
-    表格能渲染 KaTeX 之后，题干要按原文显示；只有过长的才截断。直接切前 N 个
-    字符会把 `$...$` 切成两半、渲染失败，所以这里先看截断点是否落在公式内：
-      · 不在公式内   → 直接截断 + 省略号
-      · 落在公式内   → 往后找到闭合的 `$` 再截断
-      · 一路找不到   → 不截断（宁可行长一点，也不要渲染出一堆源码）
-    """
+    """按长度截断，但不在 $...$ 公式内部截断。"""
     source = (text or "").strip()
     if limit <= 0 or len(source) <= limit:
         return source
@@ -561,14 +554,7 @@ def clip_math(text: str, limit: int = 160) -> str:
 
 
 def plain_math(text: str) -> str:
-    r"""把 LaTeX 片段降级成纯文本，只用于表格等不渲染公式的位置。
-
-    🔴 只做展示降级，不动数据：数据库里的 question_text 仍然是 LaTeX，
-       需要精确排版时继续用 st.latex / st.markdown。
-
-    转换顺序有依赖：`\lim_{x\to 0}` 必须**先整体识别**成 lim(x→0)，
-    否则下标会先被换成 lim_(x→0)，极限规则就再也匹配不上了。
-    """
+    """把 LaTeX 降级成纯文本，供不能渲染公式的位置使用。"""
     s = str(text or "").replace("$$", "").replace("$", "")
 
     # ① 极限整体：\lim_{x\to 0} → lim(x→0)

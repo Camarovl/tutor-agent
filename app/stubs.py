@@ -50,9 +50,6 @@ SUMMARY_KEYS = [
 #: 模型服务三项必填环境变量（代码里不留默认值，见 .env.example）
 REQUIRED_ENV = ["LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"]
 
-#: mastery_table().status 的四个取值（中文标签，与分级阈值一一对应）
-STATUS_LABELS = ["未掌握", "基本掌握", "已掌握", "样本不足"]
-
 #: error_type 五个枚举值的界面中文名（数据库里存英文，展示层映射一次）
 ERROR_TYPE_LABELS = {
     "concept_confusion": "概念混淆（公式/定义用错了）",
@@ -72,12 +69,12 @@ STYLES = ["简洁", "详细"]
 # ============================================================
 # 运行模式与失败记录
 # ============================================================
-#: 只读这一个环境变量，不碰 .env、不读密钥。
-#:   auto（默认）：能导入就用真实实现
-#:   stub       ：全部强制用示例实现 —— 演示时没配 API Key 也不报错
-#:   real       ：全部必须是真实实现，缺一个就在页面顶部报错
+#: 运行时模式（只读 TUTOR_BACKEND）：
+#:   auto：能导入就用真实实现
+#:   stub：全部使用示例实现，无需 API Key
+#:   real：全部必须是真实实现，缺一个就在页面顶部报错
 def _check_modes() -> str:
-    """读取并校验 TUTOR_BACKEND。非法值不抛异常（否则整页白屏），只警告并回落 auto。"""
+    """读取并校验 TUTOR_BACKEND。非法值不抛异常（否则页面无法渲染），只警告并回落到 auto。"""
     raw = os.environ.get("TUTOR_BACKEND", "auto")
     mode = (raw or "auto").strip().lower() or "auto"
     if mode not in ("auto", "stub", "real"):
@@ -101,23 +98,7 @@ _FAILURES: dict[str, str] = {}
 # 统一入口：找真实实现
 # ============================================================
 def _real(module_name: str, func_name: str):
-    """取真实实现；模块还不存在、或取不到函数时返回 None。
-
-    三种情况要分清楚，因为处理方式完全不同：
-      ① 模块文件不存在        → 正常，不记录，回退到示例实现
-      ② 模块存在但导入就炸     → 异常，记录原因（ImportError、语法错误、顶层代码抛异常都算）
-      ③ 模块能导入但没有这个函数 → 异常（签名/名字对不上），记录原因
-
-    🔴 这里兜的只是「导入」这一步，以及取函数那一步。
-       真实实现的**运行期**异常（调用时抛的）一个字都不接，照常向上抛 ——
-       否则模型 401、SQL 错误会被误认为示例实现的输出。
-
-    ⚠️ ② 用 `except Exception` 而不是只 `except ImportError`：语法错误（SyntaxError）、
-       模块顶层抛的 RuntimeError 同样是「文件在但接不上」，
-       正是这套可观测性要报告的对象。只吞 ImportError 时它们会冲出 sources()，
-       把整页打成 traceback —— 那比「静默回落」更难解释。
-       注意兜的范围只有 import 这一步，函数被调用时的异常照旧上抛（见 🔴 上一条）。
-    """
+    """取真实实现；模块不存在或函数不存在时返回 None，并记录原因到 _FAILURES。"""
     if _MODE == "stub":
         return None
 
@@ -142,14 +123,14 @@ def _real(module_name: str, func_name: str):
 
 
 def _spec_exists(module_name: str) -> bool:
-    """模块说明文件是否存在。find_spec 本身也可能抛异常（父包导入就炸时），这里一并兜住。"""
+    """模块能否被导入；find_spec 本身抛异常时按「存在」处理，避免漏报。"""
     try:
         return importlib.util.find_spec(module_name) is not None
     except Exception:  # noqa: BLE001
         return True  # 判定不了「没写」，就按「在但接不上」记录，宁可多报也不漏报
 
 
-#: 函数到模块的映射 —— 侧边栏据此显示接入状态，
+#: 函数到模块的映射，侧边栏据此显示接入状态。
 _FACADE = {
     "answer": ("app.qa", "answer"),
     "mastery_table": ("app.profile", "mastery_table"),
@@ -180,15 +161,7 @@ def sources() -> dict[str, str]:
 
 
 def problems() -> dict[str, str]:
-    """只返回「模块已存在但接不上」的项：函数名 → 原因。
-
-    正常的模块缺失不会出现在这里。
-
-    🔴 先调一次 sources()：_FAILURES 是在 _real() 里写的，只读不触发的话，
-       单独调用 problems() 会拿到上一轮的空字典 —— 等于「报平安」，
-       而这套可观测性存在的意义恰恰是防假阴性（界面因为先调了 sources()
-       所以看起来是对的，命令行单跑就不对了）。
-    """
+    """只返回「模块存在但接不上」的项：函数名 → 原因。"""
     sources()  # 先触发解析，保证 _FAILURES 是最新的
     return {
         name: _FAILURES[f"{mod}.{func}"]
@@ -211,7 +184,7 @@ def summary() -> str:
 
 
 def mode() -> str:
-    """当前统一入口模式：auto / stub / real（界面用来判断要不要做严格自查）。"""
+    """当前统一入口模式：auto / stub / real。"""
     return _MODE
 
 
@@ -221,10 +194,7 @@ def facade() -> dict[str, str]:
 
 
 def db_ready() -> bool:
-    """数据库是否已建好（schema 灌过、章节有数据）。
-
-    界面在运行 seed_data.py 之前是空的，不应直接抛出 sqlite3 异常。
-    """
+    """数据库是否已初始化（表已建好且章节表有数据）；未初始化时返回 False，不抛出异常。"""
     if not (ROOT_DIR / "data" / "app.db").exists():
         return False
     real = _real("app.db", "chapter_rows")
@@ -303,7 +273,7 @@ def mastery_table() -> pd.DataFrame:
 
 
 def summary_text() -> dict:
-    """界面顶部指标卡的数据源。实现位于对应模块。"""
+    """界面顶部指标卡的数据源。实现位于 app/profile.py。"""
     real = _real("app.profile", "summary_text")
     if real is not None:
         return real()
@@ -331,8 +301,7 @@ def _mst(
 ) -> dict:
     """按掌握度公式算一行：正确率 × 难度加权 × 时间衰减，截断到 1.0。
 
-    没练过（attempts=0）时前三项都是 0.0，状态固定「样本不足」——
-    界面依赖这些行必须出现，否则表格会缺行。
+    没练过（attempts=0）时正确率、各系数与掌握度都是 0.0，状态为「样本不足」。
     """
     correct_rate = round(correct / attempts, 4) if attempts else 0.0
     mastery = min(correct_rate * difficulty_factor * decay_factor, 1.0) if attempts else 0.0
@@ -374,7 +343,7 @@ def analyze_text(question_text: str, student_answer: str = "", correct_answer: s
 
 
 def analyze_image(image_bytes: bytes, extra_note: str = "") -> IntakeDraft:
-    """拍照路径。实现位于对应模块；模型不支持图片时降级为手输。"""
+    """拍照路径。实现位于 app/intake.py；模型不支持图片时降级为手输。"""
     real = _real("app.intake", "analyze_image")
     if real is not None:
         return real(image_bytes, extra_note=extra_note)
@@ -384,15 +353,14 @@ def analyze_image(image_bytes: bytes, extra_note: str = "") -> IntakeDraft:
         "3",
         source="image",
     )
-    draft.note = "示例识别结果，请逐项核对后修改。" + (f"（备注：{extra_note}）" if extra_note else "")
+    draft.note = "示例识别结果，请逐项核对后确认入库。" + (f"（备注：{extra_note}）" if extra_note else "")
     return draft
 
 
 def _stub_draft(q: str, s: str, c: str, source: str) -> IntakeDraft:
-    """示例草稿：字段齐全、confidence 0.82、给出一个「新建知识点」的建议。
+    """示例草稿：字段齐全、confidence 0.82。
 
-    刻意让 knowledge_ids 为空、new_concepts 有值：
-    演示「现有知识点都不合适 → 建议在章节下新建」那条路径。
+    knowledge_ids 为空、new_concepts 有值，用于演示「建议新建知识点」的路径。
     """
     return IntakeDraft(
         question_text=(q or "").strip() or "求极限 lim(x→0) sin3x/x",
@@ -409,17 +377,12 @@ def _stub_draft(q: str, s: str, c: str, source: str) -> IntakeDraft:
         confidence=0.82,
         source=source,
         degraded=False,
-        note="示例识别结果，请逐项核对后修改。",
+        note="示例识别结果，请逐项核对后确认入库。",
     )
 
 
 def commit(draft, image_path: str | None = None) -> int:
-    """用户确认后才落库的唯一入口。实现位于 app/intake.py。
-
-    🔴 示例模式不写数据库，而且**必须报错**而不是返回 0。
-       返回 0 会让界面显示「已入库：错题 #0」，比不写更糟 ——
-       用户以为存进去了，实际什么都没有。
-    """
+    """用户确认后落库的唯一入口；示例模式下直接报错，不写入数据库。"""
     real = _real("app.intake", "commit")
     if real is not None:
         return real(draft, image_path=image_path)
@@ -430,12 +393,7 @@ def commit(draft, image_path: str | None = None) -> int:
 # ④ 针对性练习
 # ============================================================
 def build_practice_session(count: int = 3, exclude_ids: list[str] | None = None):
-    """按薄弱点出题，返回 (题目列表, 来源说明)。实现位于对应模块。
-
-    exclude_ids：上一轮做过的题目 id，选池时优先给新题。
-    ⚠️ 统一入口必须把参数转发给真实实现 —— 只传 count 会丢掉轮转能力，
-       界面看起来就是「点两次拿到同一批题」。
-    """
+    """按薄弱点出题，返回 (题目列表, 来源说明)。"""
     real = _real("app.profile", "build_practice_session")
     if real is not None:
         if exclude_ids:
@@ -448,7 +406,7 @@ def build_practice_session(count: int = 3, exclude_ids: list[str] | None = None)
 
 
 def grade(item: dict, user_answer) -> bool:
-    """判分（纯函数，不读库不联网）。实现位于对应模块。"""
+    """判分（纯函数，不读库不联网）。实现位于 app/profile.py。"""
     real = _real("app.profile", "grade")
     if real is not None:
         return real(item, user_answer)
@@ -456,7 +414,7 @@ def grade(item: dict, user_answer) -> bool:
 
 
 def record_result(items: list, answers) -> list[bool]:
-    """判分 + 回写练习记录。实现位于对应模块。"""
+    """判分 + 回写练习记录。实现位于 app/profile.py。"""
     real = _real("app.profile", "record_result")
     if real is not None:
         return real(items, answers)
@@ -517,7 +475,7 @@ _STUB_PRACTICE_ITEMS = [
 # 模型配置状态 —— 读环境变量，不联网
 # ============================================================
 def is_configured() -> bool:
-    """三项必填变量是否齐全。实现位于对应模块（llm_client.is_configured）。"""
+    """三项必填变量是否齐全（读环境变量，不联网）。"""
     return not missing_config_keys()
 
 
@@ -542,7 +500,7 @@ def _load_dotenv_if_possible() -> None:
 # 数据层的小转发（db.py 已实现，这里只是转发）
 # ============================================================
 def all_knowledge_points() -> list[dict]:
-    """现有全部知识点，供「涉及知识点」下拉框使用（只列已有的，不许自由输入）。"""
+    """现有全部知识点，供「涉及知识点」下拉框使用，只列库中已有项。"""
     real = _real("app.knowledge", "all_knowledge_points")
     return real() if real is not None else []
 
@@ -554,7 +512,7 @@ def chapter_candidates() -> list[dict]:
 
 
 def recent_wrong_questions(limit: int = 20) -> list[dict]:
-    """最近录入的错题。db.py 已实现，这里只是转发。"""
+    """最近录入的错题，实现位于 app/db.py。"""
     real = _real("app.db", "recent_wrong_questions")
     return real(limit) if real is not None else []
 

@@ -9,12 +9,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-# ------------------------------------------------------------
-# 路径约定
-#   DATA_DIR = <仓库根>/data      （本文件在 <仓库根>/app/ 下）
-#   DB_PATH  = <仓库根>/data/app.db
-# 🔴 数据库文件由 .gitignore 排除，绝不入库。
-# ------------------------------------------------------------
+# 路径约定：DATA_DIR = 仓库根/data，DB_PATH = data/app.db；数据库文件不入库。
 APP_DIR = Path(__file__).resolve().parent
 ROOT_DIR = APP_DIR.parent
 DATA_DIR = ROOT_DIR / "data"
@@ -26,15 +21,7 @@ SCHEMA_PATH = ROOT_DIR / "schema.sql"
 # 连接管理
 # ============================================================
 def get_conn() -> sqlite3.Connection:
-    """返回一个可用的数据库连接。
-
-    两个开关在每个连接上都必须重新设置，因为它们是「按连接生效」的：
-    - PRAGMA foreign_keys = ON   → 不设就等于外键约束不生效，
-      可以插入指向不存在章节的脏数据，程序不报错，统计时才发现。
-    - row_factory = sqlite3.Row  → 让查询结果能按列名取值（row["name"]）。
-
-    调用方负责自己 commit / close，推荐写法见 _tx()。
-    """
+    """返回数据库连接，并开启外键约束与按列名取值。"""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.execute("PRAGMA foreign_keys = ON")
@@ -43,12 +30,7 @@ def get_conn() -> sqlite3.Connection:
 
 
 class _tx:
-    """极简事务上下文：正常退出自动 commit，出异常自动 rollback，最后关连接。
-
-    用法：
-        with _tx() as conn:
-            conn.execute(...)
-    """
+    """事务上下文：正常退出提交，异常回滚，最后关闭连接。"""
 
     def __enter__(self) -> sqlite3.Connection:
         self.conn = get_conn()
@@ -70,12 +52,7 @@ class _tx:
 # 建库
 # ============================================================
 def _migrate(conn: sqlite3.Connection) -> None:
-    """补齐老库缺的列。幂等：列已存在就跳过。
-
-    schema.sql 用的是 CREATE TABLE IF NOT EXISTS —— 表已存在就整段跳过，
-    不会给老库补新列。所以升级过 schema 之后，跑过 seed_data.py 的机器
-    必须靠这里补齐，否则一查 wrong_question 就报 no such column。
-    """
+    """补齐旧库缺少的列，可重复执行。"""
     cols = {r[1] for r in conn.execute("PRAGMA table_info(wrong_question)")}
     added = []
     for name, ddl in (
@@ -92,9 +69,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         print(f"[db] 迁移：wrong_question 补列 {added}")
 
 
-#: 同一道题只留一条记录。用部分索引：手工录入的 source_question_id 为 NULL，
-#: NULL 不参与唯一性判断，因此允许自由重复插入。
-#: 🔴 必须等到 _migrate() 补完列再建，否则老库上会报 no such column。
+#: 同一道题只留一条记录：source_question_id 上的部分唯一索引；NULL 不参与唯一性判断，
+#: 手工录入允许重复。索引在 _migrate() 补列之后创建。
 _WQ_SOURCE_INDEX = """
 CREATE UNIQUE INDEX IF NOT EXISTS idx_wq_source
     ON wrong_question(source_question_id)
@@ -108,15 +84,7 @@ def _ensure_indexes(conn: sqlite3.Connection) -> None:
 
 
 def init_db() -> None:
-    """建表 + 补列 + 建索引。幂等：反复调用不会报错、不会丢数据。
-
-    三步的顺序是关键：
-      ① executescript(schema)  新库一次建到位；老库因 IF NOT EXISTS 跳过
-      ② _migrate               老库补上 schema 新增的列
-      ③ _ensure_indexes        索引引用了新列，必须在补列之后建
-
-    _tx 退出时已自动 commit，这里不再重复提交。
-    """
+    """建表、补列、建索引，可重复执行。"""
     sql = SCHEMA_PATH.read_text(encoding="utf-8")
     with _tx() as conn:
         conn.executescript(sql)      # ① 建表（新库一次到位）
@@ -125,15 +93,9 @@ def init_db() -> None:
 
 
 def insert_chapters(chapters: list[dict]) -> int:
-    """灌入 15 个归类抽屉（🔴 不是知识点库）。
+    """灌入 15 个归类抽屉（不是知识点库）。
 
-    可重复运行：先清空 chapter 再灌，第二次跑不会撞 UNIQUE 约束。
-    注意 knowledge_point 通过外键指向 chapter，且该外键没有 ON DELETE CASCADE：
-    库里已有知识点时本函数会因外键约束失败。需要重灌时应重建整个数据库
-    （seed_data.py 只在章节表为空时灌入）。
-
-    参数 chapters: [{"id":..., "name":..., "brief":...}, ...]
-    返回: 实际写入的行数
+    先清空再写入，可重复执行；库中已有知识点时会因外键约束失败，重灌需重建整库。
     """
     if not chapters:
         return 0
@@ -163,15 +125,7 @@ def load_chapters_from_json() -> list[dict]:
 # 错题
 # ============================================================
 def insert_wrong_question(data: dict, image_path: str | None = None) -> int:
-    """写入一道错题及其知识点关联，返回新记录 id。
-
-    data 字段（缺的可以没有）：question_text / student_answer /
-    correct_answer / solution_steps / error_type / difficulty /
-    source / kp_ids（知识点 id 列表）。
-
-    🔴 solution_steps 可以是 list，会存成 JSON 文本。
-    🔴 image_path 只存相对路径，不把二进制塞进数据库。
-    """
+    """写入一道错题及其知识点关联，返回新记录 id。"""
     steps = data.get("solution_steps")
     if isinstance(steps, (list, tuple)):
         steps = json.dumps(steps, ensure_ascii=False)
@@ -213,18 +167,7 @@ def upsert_wrong_question_by_source(
     data: dict,
     image_path: str | None = None,
 ) -> int:
-    """按题目 id 幂等写入错题：同一道题再次做错只累加，不新建记录。
-
-    - 首次出现：插入一行，error_count = 1，last_seen_at 记当前时间
-    - 再次出现：error_count + 1，刷新 last_seen_at，
-                并同步题干/答案/错因/难度这些可能被改过的字段
-    - 知识点关联始终 INSERT OR IGNORE，不重复、不删除已有挂载
-
-    返回该错题记录的主键 id。
-
-    🔴 整个「查 → 插/更新 → 挂知识点」在同一个事务里完成，
-       避免并发时同一题被插成两行（唯一索引 idx_wq_source 是最后一道防线）。
-    """
+    """按题目 id 幂等写入错题：再次做错只累加 error_count 并刷新时间，不新建记录。"""
     if not source_question_id:
         raise ValueError("source_question_id 不能为空")
 
@@ -338,18 +281,7 @@ def wrong_question_count() -> int:
 
 
 def delete_wrong_question(wq_id: int) -> bool:
-    """删除一条错题及其知识点关联，返回是否真的删掉了。
-
-    wq_kp.wq_id 上带 ON DELETE CASCADE，所以一条 DELETE 就够，
-    关联行由 SQLite 自动清掉，不会留下孤儿行。
-    连接在 get_conn() 里已经开了 PRAGMA foreign_keys，
-    级联才会真正生效。
-
-    幂等：id 不存在时返回 False，不抛异常。
-
-    🔴 不删 knowledge_point：知识点可能还被别的错题引用，
-       删错题不等于删知识点。
-    """
+    """删除一条错题及其知识点关联，返回是否删除成功；不删除知识点本身。"""
     with _tx() as conn:
         cur = conn.execute("DELETE FROM wrong_question WHERE id = ?", (wq_id,))
         return cur.rowcount > 0
@@ -378,11 +310,7 @@ def log_practice(
 
 
 # ============================================================
-# 章节 / 知识点的细粒度访问
-#
-# 🔴 这一组是给 app/knowledge.py 用的：那里只做业务判断，
-#    SQL 一律收口到这里。事务边界也留在这里，_tx 不出本文件。
-# ============================================================
+# 章节 / 知识点的细粒度访问（SQL 与事务都收口在这里）
 def chapter_rows() -> list[dict]:
     """全部章节（id / name / brief），按灌入顺序。
 
@@ -447,14 +375,7 @@ def insert_kp(
     explain: str | None,
     created_from: str,
 ) -> str:
-    """新建一个知识点，返回写入的 kp_id。
-
-    返回值与其他 insert 函数（insert_chapters / insert_wrong_question 等）
-    保持一致，调用方可以直接拿去用，不必自己回查。
-
-    🔴 外键保证 chapter_id 必须是已存在的章节；撞 id 或 name 会抛
-    sqlite3.IntegrityError，由调用方决定怎么处理（并发复用属于正常情况）。
-    """
+    """新建一个知识点，返回写入的 kp_id。"""
     with _tx() as conn:
         conn.execute(
             """
@@ -481,9 +402,6 @@ def find_kp_by_id_or_name(kp_id: str, name: str) -> dict | None:
 
 # ============================================================
 # 掌握度与调用统计（只读）
-#
-# 🔴 掌握度与调用统计的 SQL 都集中在这里；app/profile.py 只把这些行
-#    转成 DataFrame 并做业务判断，不写 SQL。
 # ============================================================
 
 #: 掌握度聚合查询。
@@ -577,23 +495,14 @@ FROM llm_log
 
 
 def mastery_rows() -> list[dict]:
-    """每个知识点的掌握度聚合行，11 列，列顺序固定，改动需同步调用方。
-
-    包含从没练过的知识点（attempts=0，各系数与 mastery 为 0.0，
-    status 为「样本不足」）——界面依赖这些行必须出现，否则缺行。
-
-    🔴 本函数只取数据，不做 DataFrame 转换与四舍五入；那些归 profile.py。
-    """
+    """每个知识点的掌握度聚合行：11 列，列顺序固定，包含从未练过的知识点。"""
     with _tx() as conn:
         rows = conn.execute(_MASTERY_SQL).fetchall()
     return [dict(r) for r in rows]
 
 
 def llm_usage() -> dict:
-    """累计模型调用次数与 token 用量，返回 {"calls": int, "tokens": int}。
-
-    没有记录时返回零值，不报错。
-    """
+    """累计模型调用次数与 token 用量。"""
     with _tx() as conn:
         row = conn.execute(_LLM_USAGE_SQL).fetchone()
     if row is None:
@@ -608,13 +517,7 @@ def log_llm_call(
     retried: int = 0,
     success: bool = True,
 ) -> None:
-    """记录一次模型调用。由 llm_client 在每次调用结束后调用。
-
-    🔴 这里只负责写库，不做任何业务判断：调用成败、是否重试都由
-       llm_client 判定后传进来。
-
-    字段与 schema.sql 的 llm_log 定义一一对应。
-    """
+    """记录一次模型调用，由 llm_client 在调用结束后调用。"""
     with _tx() as conn:
         conn.execute(
             """

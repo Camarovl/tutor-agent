@@ -36,12 +36,7 @@ _NO_PRACTICE_QUESTIONS = "题库暂时没有可用的题目，可以先录入错
 
 
 def mastery_table() -> pd.DataFrame:
-    """返回全部知识点的掌握度表（含从没练过的，11 列顺序固定）。
-
-    没练过的行：attempts/correct/correct_rate/difficulty_factor/decay_factor/
-    mastery 全部为 0.0，status 固定「样本不足」——界面依赖这些行必须出现，
-    否则界面上的表会缺行。
-    """
+    """返回全部知识点的掌握度表（含未练过的），11 列顺序固定。"""
     rows = db.mastery_rows()
     if not rows:
         return pd.DataFrame(columns=MASTERY_COLUMNS)
@@ -58,11 +53,9 @@ def mastery_table() -> pd.DataFrame:
 
 
 def weak_points(n: int) -> list[dict]:
-    """排除「样本不足」后，掌握度最低的 n 个知识点（供功能④出题）。
+    """掌握度最低的 n 个知识点，排除「样本不足」。
 
-    不只看「未掌握」：如果库里只有两个薄弱点而 n=3，第三个会从「基本掌握」
-    或「已掌握」里补 —— 但绝不会拿「样本不足」来凑数，否则系统会一直推
-    没人练过的题（这正是排除样本不足的原因）。
+    薄弱点不足 n 个时按掌握度依次补足；「样本不足」不参与排名。
     """
     if n <= 0:
         return []
@@ -93,18 +86,7 @@ def summary_text() -> dict:
 def build_practice_session(
     count: int = 3, exclude_ids: list[str] | None = None
 ) -> tuple[list[dict], str]:
-    """按薄弱知识点从本地题库选一组题（不调用模型）。
-
-    返回的第二个值是给用户看的「来源说明」：只描述题目从哪来，不含文件名、
-    命令、内部术语；题目被跳过的技术原因打到 stderr，不进入界面字符串。
-
-    选池规则：
-      1. 只保留 kp_ids 都能在数据库里找到的题，避免练完写 practice_log 时外键失败；
-      2. 按「命中薄弱知识点的个数」降序，同分按题目 id 稳定排序；
-      3. `exclude_ids` 里的题（通常是上一轮刚做过的）排到最后，新题优先；
-         新题不够时用旧题补足，并在来源说明里写清楚；
-      4. 题库不够 count 题就返回现有的，并说明「题库暂时只有这些」。
-    """
+    """按薄弱知识点从题库选一组题，不调用模型；返回 (题目列表, 来源说明)。"""
     count = int(count)
     if count <= 0:
         return [], "题目数量必须大于 0"
@@ -185,12 +167,7 @@ _SUPERSCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 
 
 def _normalize_answer(value) -> str:
-    """把学生答案归一成可比较的形式（只用于判分，不改数据）。
-
-    · 全角转半角（NFKC），去掉所有空白
-    · π/pi、×/*、÷//、各种减号统一
-    · 上标数字转 ^：x² → x^2（学生常直接打上标）
-    """
+    """把学生答案归一化，仅用于判分。"""
     # 上标必须在 NFKC 之前处理：NFKC 会把 ² 直接压成 2，就分不出是幂次了
     raw_text = re.sub(
         r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+",
@@ -235,14 +212,7 @@ def _normalize_interval(value: str) -> str | None:
 
 
 def grade(item: dict, user_answer) -> bool:
-    """客观判分（纯函数、确定性，不读库、不联网）。
-
-    choice：忽略大小写与首尾空格；
-    fill  ：先做字符串归一，再依次尝试「数值等价」「区间等价」——
-            '3/2' 与 '1.5'、'6/4' 视为相同；'0 到 1' 与 '[0,1]' 视为相同；
-            'π/2' 与 'pi/2' 视为相同（π 归一成 pi）；
-    未知题型：False。
-    """
+    """客观判分：choice 忽略大小写与空格；fill 接受数值、区间等等价写法。"""
     if not isinstance(item, dict):
         return False
     expected = str(item.get("answer") or "").strip()

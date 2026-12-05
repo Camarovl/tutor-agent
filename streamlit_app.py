@@ -26,22 +26,18 @@ _TECH_HINT_RE = re.compile(
     re.IGNORECASE,
 )
 
-#: 开场白：只做页面渲染，🔴 绝不写进 st.session_state.history。
-#: 原因：发给模型的 messages 序列若以 assistant 开头，多数模型的
-#: chat template 会直接报 "No user query found in messages"。
+#: 开场白只做页面渲染，不写入对话历史（模型不接受以 assistant 开头的消息序列）。
 OPENING = (
     "你好，我是这门《高等数学》的辅导助教。\n\n"
     "可以问我：概念怎么理解、这一步为什么这么变形、某道错题错在哪。\n\n"
     "只回答高等数学范围内的内容；范围外的问题我会礼貌拒绝并把你引回课程。"
 )
 
-#: 传给模型的对话历史窗口（条数，user+assistant 合计）。
-#: 界面显示全部历史，但只把最近几条发给模型 —— 不截断的话聊久了会把
-#: 上下文和费用一起顶爆，而且早期闲聊对回答没有帮助。
+#: 传给模型的对话历史窗口（条数，user + assistant 合计）；界面显示全部历史，只把最近几条发给模型。
 HISTORY_WINDOW = 6
 
-#: 上传图片的大小上限（MB）。超了就提示先压缩 —— 别把 10 MB 的手机原图
-#: 塞进 base64 再发模型，token 和等待时间都会爆。
+#: 上传图片的大小上限（MB）。超过时提示先压缩，避免 base64 编码后
+#: token 用量与等待时间过大。
 MAX_IMAGE_MB = 5
 
 
@@ -89,7 +85,7 @@ def _first_time(key: str) -> bool:
 
 
 def _count_up(slot, label: str, value: int, steps: int = 6, delay: float = 0.04) -> None:
-    """指标卡数字从 0 滚到真实值 —— 只为了「系统在跑」的感觉，0.25 秒内结束。"""
+    """指标卡数字从 0 滚到真实值，0.25 秒内结束。"""
     for step in range(1, steps + 1):
         slot.metric(label, int(round(value * step / steps)))
         time.sleep(delay)
@@ -143,7 +139,7 @@ def _kp_options() -> tuple[list[str], dict[str, str]]:
     """
     try:
         kps = backend.all_knowledge_points()
-    except Exception:  # noqa: BLE001 —— 界面层兜底，别让空库把整页打挂
+    except Exception:  # noqa: BLE001 —— 界面层兜底，空库时页面不报错
         kps = []
     ids = [k["id"] for k in kps]
     labels = {k["id"]: f"{k['name']}（{k.get('chapter_name', '')}）" for k in kps}
@@ -192,13 +188,13 @@ def _facade_state() -> tuple[dict[str, str], dict[str, str], str, str]:
         status = backend.sources()
         bad = backend.problems()
         ratio = backend.summary()
-    except Exception as exc:  # noqa: BLE001 —— 兜底，别让导入期异常把页面打白
+    except Exception as exc:  # noqa: BLE001 —— 兜底，导入期异常不影响页面
         return {}, {}, "", f"{type(exc).__name__}: {exc}"
     return status, bad, ratio, ""
 
 
 def _status_strip() -> None:
-    """一行状态：章节 / 知识点 / 错题 / 讲解风格（使用者需要的数字）。
+    """一行状态：章节 / 知识点 / 错题数 / 讲解风格。
 
     接入比例与异常明细属于调试信息，只在 TUTOR_DEBUG 下追加。
     """
@@ -370,7 +366,7 @@ def _tab_qa() -> None:
                 # 只带最近几条，且不含刚追加的这条
                 history=st.session_state.history[:-1][-HISTORY_WINDOW:],
             )
-    except Exception as exc:  # noqa: BLE001 —— 模型没配/网络断，页面给提示而不是白屏
+    except Exception as exc:  # noqa: BLE001 —— 模型没配或网络断开时，页面给出提示
         failed = True
         if _DEBUG:
             reply = (
@@ -380,7 +376,7 @@ def _tab_qa() -> None:
         else:
             reply = "这次没能拿到回答，请稍后重试或换个问法。"
 
-    # 来源标记说的是「这一条回答是谁给的」，不是「当前统一入口接的是谁」。
+    # 来源标记：本次回答由哪个实现给出；调用失败时记为 error。
     source = "error" if failed else backend.sources().get("answer", "stub")
     st.session_state.history.append({"role": "assistant", "content": reply, "source": source})
     st.rerun()
@@ -528,9 +524,7 @@ def _tab_intake() -> None:
 
     # 🔴 不用 st.form：表单里的控件值在提交前不会写回 session_state。
     with st.container(border=True):
-        # 🔴 识别结果只展示、不给改：直接渲染成数学公式让人核对。
-        #    LaTeX 源码对普通用户没有意义（看不懂，也就改不对），
-        #    识别错误时重新拍照或手输，不提供源码编辑。
+        # 🔴 识别结果只展示、不给改，直接渲染成公式供核对；识别错误时重新拍照或手输。
         _readonly_preview(draft.question_text, "题干")
         col_a, col_b = st.columns(2)
         with col_a:
@@ -608,7 +602,7 @@ def _tab_intake() -> None:
         except ValueError as exc:
             # 业务规则（做对拒收 / 没挂知识点 / 题干为空 / 重复提交）由后端给出人话
             st.error(_user_text(str(exc), "这道题暂时没法入库，请检查填写内容。"))
-        except Exception as exc:  # noqa: BLE001 —— 写库失败不该把页面打挂
+        except Exception as exc:  # noqa: BLE001 —— 写库失败不应影响页面渲染
             if _DEBUG:
                 st.error(f"入库没成功：{type(exc).__name__}: {exc}")
             else:
@@ -660,7 +654,7 @@ def _error_label(row: dict) -> str:
 
 
 def _answer_display(item: dict, value) -> str:
-    """把答案渲染成人能看的内容（选择题补选项文字，填空题公式包 $）。"""
+    """把答案渲染成可读形式：选择题补选项文字，填空题公式包 $。"""
     text = str(value or "").strip()
     if not text:
         return "（空）"
@@ -677,7 +671,7 @@ def _answer_display(item: dict, value) -> str:
 
 
 def _recent_intake() -> None:
-    """最近录入列表。db 已就绪就直接读真数据，没就绪就明确说缺什么。"""
+    """最近录入列表。数据库就绪时读取真实数据，未就绪时说明缺少什么。"""
     st.divider()
     st.subheader("最近录入")
     if not backend.db_ready():
@@ -691,9 +685,7 @@ def _recent_intake() -> None:
     if not rows:
         st.caption("还没有录入过错题。")
         return
-    # 逐行渲染而不是 st.dataframe：表格里放不了按钮，而删错题必须每行一个入口。
-    # 🔴 显示「第 N 条」而不是数据库 id：id 是自增主键，删过题之后会跳号
-    #    （#45 → #50），演示时看着像数据丢了。id 只在内部用，不给人看。
+    #: 逐行渲染而不是 st.dataframe：表格里放不了按钮；显示「第 N 条」而不是数据库 id，删题后 id 会跳号。
     for seq, row in enumerate(rows, start=1):
         wq_id = row.get("id")
         # 逐行用 markdown 渲染，KaTeX 能正常显示公式，直接用原始题干。
@@ -728,7 +720,7 @@ def _recent_intake() -> None:
         if confirmed and col_yes.button("确认删除该题", type="primary", key=f"do_delete_{pending_id}"):
             try:
                 deleted = backend.delete_wrong_question(pending_id)
-            except Exception as exc:  # noqa: BLE001 —— 删库失败不该把页面打挂
+            except Exception as exc:  # noqa: BLE001 —— 删除失败不应影响页面渲染
                 st.error("删除没成功，请稍后重试。" + (f"（{exc}）" if _DEBUG else ""))
             else:
                 if deleted:
@@ -795,9 +787,7 @@ def _tab_mastery() -> None:
         f"累计用量 {summary.get('llm_tokens', 0)}"
     )
 
-    # 最薄弱：只在「未掌握 / 基本掌握」里挑掌握度最低的（样本不足不参与）
-    # NaN 兜底：界面要求 0.0，但真实实现很容易因为除零/LEFT JOIN 给 NaN，
-    # 而 st.progress(NaN) 会直接抛异常把整页打挂 —— 这里统一压到 [0, 1]。
+    #: 最薄弱只在「未掌握 / 基本掌握」里选；st.progress 不接受 NaN，统一压到 [0, 1]。
     def _ratio(value) -> float:
         if pd.isna(value):
             return 0.0
@@ -838,7 +828,7 @@ def _tab_mastery() -> None:
 
     st.caption("各知识点基础正确率对比（%）")
     if len(view):
-        # 柱状图交给 Altair 生成 spec（Streamlit 自带依赖）。
+        # 柱状图交给 Altair 生成 spec（Streamlit 默认依赖）。
         # 竖排标签 + labelOverlap=False 强制全部显示；Y 轴固定 0~100。
         chart = (
             alt.Chart(view[["kp_name", "正确率"]])
@@ -959,7 +949,7 @@ def _tab_practice() -> None:
             st.error("判分失败，请稍后重试。" + (f"（{exc}）" if _DEBUG else ""))
             return
 
-        # 数量对不上就别渲染：zip 会按短的截断，3 题可能显示成 2/2，比报错更糟
+        # 数量对不上就不渲染，避免把部分结果当成全部成绩
         received = len(results) if hasattr(results, "__len__") else "?"
         if not isinstance(results, list) or len(results) != len(items):
             st.error(f"判分结果数量不对（{len(items)} 题收到 {received} 个结果），已停止渲染以免给出错误成绩。")

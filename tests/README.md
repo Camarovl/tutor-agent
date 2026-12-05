@@ -25,7 +25,7 @@ python tests/offline_check.py
 
 - **数据文件**：`data/chapters.json` 的 15 个归类抽屉、`data/question_bank.json` 的题目结构
 - **建表与连接**：`schema.sql` 六张表、每个连接的外键开关；`data/app.db` 存在时可读
-- **数据一致性**：真实库存在时，章节与 `chapters.json` 一致、各表条数
+- **数据一致性**：真实库存在时，章节与 `data/chapters.json` 一致、各表条数
 - **孤儿引用**：`PRAGMA foreign_key_check` + 题库 `kp_ids` 是否都能在数据库找到
 - **知识点**：只统计运行时生成的知识点，不检查预置知识点文件（设计如此）
 - **错题抽取校验器**：9 条拦截项全覆盖，另加 6 个类型/正向用例，共 15 个用例

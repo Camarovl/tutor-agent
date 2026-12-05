@@ -6,7 +6,7 @@
     python seed_data.py --reset-demo    # 删库重建后再灌演示数据
 
 演示数据：30 道错题、10 个知识点、30 道题库题，另生成练习记录与调用日志。
-库已初始化时跳过；随机数使用固定种子，每次生成结果一致。
+章节表或知识点表已有数据时跳过对应步骤；随机数使用固定种子，每次生成结果一致。
 
 章节只在章节表为空时灌入；需要重灌时用 --reset-demo 重建整库。
 """
@@ -65,8 +65,7 @@ def load_demo() -> list[dict]:
 def seed_demo(rng: random.Random) -> tuple[int, int]:
     """knowledge_point 为空时灌入整套演示数据；已有知识点就跳过。
 
-    返回 (成功条数, 失败条数)。单条失败不打断整批，但会在结尾计数报出来 ——
-    不能"看起来成功"。
+    返回 (成功条数, 失败条数)。单条失败不打断整批，失败数会在结尾统一报告。
     """
     existing = db.list_kps()
     if existing:
@@ -150,7 +149,7 @@ def seed_demo(rng: random.Random) -> tuple[int, int]:
 # 步骤 3：打印汇总
 # ============================================================
 def print_summary() -> None:
-    from app import profile  # 只读统计，用来确认四档分布真的有差异
+    from app import profile  # 只读统计：打印掌握度分布与最薄弱知识点
 
     df = profile.mastery_table()
     counts = {label: int((df["status"] == label).sum()) for label in ("未掌握", "基本掌握", "已掌握", "样本不足")}

@@ -64,12 +64,7 @@ def is_configured() -> bool:
 
 
 def _warn(detail: str) -> None:
-    """技术细节的唯一出口：只写 stderr，绝不进异常 message。
-
-    🔴 为什么要分开：异常 message 会原样显示在界面上给用户看，
-       环境变量名、文件名、token 数量这些词对用户毫无意义。
-       详细错误信息写入 stderr（终端 / 日志）。
-    """
+    """技术细节只写 stderr，不进入异常信息。"""
     try:
         print(f"[llm_client] {detail}", file=sys.stderr)
     except Exception:  # pragma: no cover —— stderr 不可用时也不能影响主流程
@@ -87,12 +82,7 @@ _dotenv_status = "unknown"
 
 
 def _load_dotenv_once() -> None:
-    """尽力加载 .env；没有安装 python-dotenv 或没有文件时跳过。
-
-    界面入口（streamlit_app.py）同样会加载一次，重复调用无副作用。
-    加载状态记在 _dotenv_status，供自检给出准确提示——
-    否则「没激活虚拟环境」会被误报成「配置缺失」。
-    """
+    """加载 .env；没有文件或缺少 python-dotenv 时跳过。"""
     global _dotenv_status
     try:
         from dotenv import load_dotenv
@@ -156,14 +146,7 @@ def _log_call(
     retried: int = 0,
     success: bool = True,
 ) -> None:
-    """把一次调用记进 llm_log 表。
-
-    🔴 为什么放在这里：db.log_llm_call() 的 docstring 写明"由 llm_client 在每次调用结束后调用"。
-       放在 chat()/vision() 里，才能保证不漏记（上层只关心业务，不该记着记账）。
-
-    ⚠️ 记账失败绝不能影响主流程：库还没建、表还没迁移时静默跳过。
-       宁可丢一条统计，也不要让一次问答因为"写日志失败"而废掉。
-    """
+    """把一次调用写入 llm_log 表。"""
     try:
         from app import db
 
@@ -311,13 +294,7 @@ def chat(
     validator: Callable[[dict], str | None] | None = None,
     max_retry: int = 2,
 ) -> LLMResult:
-    """主入口。失败抛 LLMError，由上层决定降级方式。
-
-    validator: 输入解析后的 dict；合规返回 None，不合规返回错误描述字符串。
-               不合规时把原因回喂给模型重试，最多 max_retry 次（默认 2 → 共 3 次尝试）。
-
-    :param purpose: 调用用途，写进错误信息与 llm_log（qa / intake / practice / self-check）
-    """
+    """文本调用入口；失败抛 LLMError，由上层决定如何降级。"""
     _require_configured()
     convo = [dict(m) for m in messages]
     _guard_messages(convo)
@@ -454,13 +431,7 @@ def vision(
     schema_hint: str | None = None,
     validator: Callable[[dict], str | None] | None = None,
 ) -> LLMResult:
-    """多模态入口：文本 + 一张或多张图片。
-
-    与 chat() 的差别只在消息构造：user 的 content 变成
-    [{"type": "text"}, {"type": "image_url"}, ...]，其余（异常、记账、JSON 解析）同理。
-
-    不做重试：图片请求更贵、更慢，识别失败时让用户手输比反复重试更划算。
-    """
+    """图片调用入口；模型不支持图片时抛 VisionUnsupported。"""
     _require_configured()
 
     items = [item for item in (images or []) if item]

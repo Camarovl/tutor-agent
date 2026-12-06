@@ -3,9 +3,9 @@
 --
 -- 六张表，知识点是两级的：
 --   第一级 chapter          15 个归类抽屉，一次性写死
---   第二级 knowledge_point  运行时由 AI 在章节下自动新建（必须先查重）
+--   第二级 knowledge_point  运行时由模型建议、查重后在章节下新建
 --
--- 🔴 FOREIGN KEY 是按连接生效的。本文件第一行只是给 sqlite3 CLI 用，
+-- 🔴 FOREIGN KEY 是按连接生效的。这里的 PRAGMA 只对 sqlite3 命令行有效，
 --    程序里每次 get_conn() 都会重新执行一次，见 app/db.py。
 -- ============================================================
 
@@ -15,7 +15,7 @@ PRAGMA foreign_keys = ON;
 -- ------------------------------------------------------------
 -- 1. 章节（归类抽屉）
 --    固定的 15 行，来自 data/chapters.json。
---    🔴 这不是知识库，只是挂靠点的名字，AI 不许新增顶层分类。
+--    🔴 这不是知识库，只是挂靠点的名字；顶层分类固定，程序不会新增。
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS chapter (
     id    TEXT PRIMARY KEY,              -- ch_function_limit 形式
@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS chapter (
 --    🔴 chapter_id 必须是已存在的章节 → 保证「自由生长但不乱」
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS knowledge_point (
-    id           TEXT PRIMARY KEY,       -- kp_ + 短的稳定标识
+    id           TEXT PRIMARY KEY,       -- kp_ + 名称规范化后的标识
     name         TEXT NOT NULL UNIQUE,   -- 如「洛必达法则」
     chapter_id   TEXT NOT NULL,
     explain      TEXT,                   -- 讲解/定义，可为空
@@ -45,9 +45,8 @@ CREATE INDEX IF NOT EXISTS idx_kp_chapter ON knowledge_point(chapter_id);
 -- 3. 错题
 --    solution_steps 存 JSON 数组的文本；image_path 只存相对路径。
 --
---    错题本按「题」去重，不是流水账：
---    同一道题反复做错只累加 error_count、刷新 last_seen_at，
---    否则同一题会把 wrong_question 计数与掌握度重复放大。
+--    错题本按「题」去重，不是流水账：带题目标识的题反复做错只累加
+--    error_count、刷新 last_seen_at；手工录入没有题目标识，允许重复记录。
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS wrong_question (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,

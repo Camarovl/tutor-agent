@@ -13,12 +13,7 @@ _DEFAULT_LIMIT = 4
 #: 命中片段里 explain 截断长度，避免把整段讲解塞进提示词
 _EXPLAIN_CLIP = 120
 
-# ------------------------------------------------------------
-# 中文分词：不用 split()
-#   🔴 中文没有空格，split() 会把整句当一个词，检索必然失效。
-#   🔴 也不引入 jieba 这类依赖：几行 2-gram（相邻两字）就够用，
-#      高数知识点名都不长，2-gram 的重叠率足以区分「洛必达」和「泰勒」。
-# ------------------------------------------------------------
+# 中文分词用 2-gram（相邻两字）+ 英文单词，不引入分词库。
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]+")
 _ASCII_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*")
@@ -55,15 +50,7 @@ def _overlap(query_grams: set[str], text: str) -> float:
 # 检索
 # ------------------------------------------------------------
 def retrieve_knowledge(question: str, limit: int = _DEFAULT_LIMIT) -> list[dict]:
-    """在已有知识点里找和问题相关的几条。
-
-    为什么不用向量检索：知识点表规模小（几十到几百条），
-    2-gram 重叠已经够用，也不额外引入 embedding 依赖和网络请求。
-
-    打分：名字命中权重 2，讲解命中权重 1；名字更重要，因为用户是照着名字问的。
-
-    返回：[{kp_id, name, chapter_id, chapter_name, explain, score}]，按分数降序，最多 limit 条。
-    """
+    """在已有知识点中按 2-gram 重叠度找相关的几条，名字命中权重更高。"""
     query = (question or "").strip()
     if not query:
         return []
@@ -112,18 +99,7 @@ def retrieve_knowledge(question: str, limit: int = _DEFAULT_LIMIT) -> list[dict]
 # 历史清洗
 # ------------------------------------------------------------
 def _clean_history(history: list[dict] | None) -> list[dict]:
-    """把界面传来的历史洗成「只有 role + content」的干净消息。
-
-    要做三件事：
-    1. 丢掉界面加的 source 字段（"real"/"stub"/"error"）——
-       它是给人看的，发给模型既浪费 token，换供应商还可能被判非法参数。
-    2. 丢掉调用失败时写进去的错误文本（source == "error"）——
-       那不是模型的回答，留在上下文里会让它以为自己说过一段报错。
-    3. 保证首条不是 assistant —— 部分模型的 chat template 会直接报
-       "No user query found in messages"。
-
-    只做清洗，不做截断：窗口大小由界面控制（streamlit_app.py 里 HISTORY_WINDOW）。
-    """
+    """清洗对话历史：只保留 role / content，丢弃错误消息，并保证首条不是 assistant。"""
     cleaned: list[dict] = []
     for message in history or []:
         if not isinstance(message, dict):
@@ -184,12 +160,7 @@ def answer(
 
 
 def list_subject_topics() -> list[str]:
-    """界面展示「本系统覆盖哪些内容」。
-
-    返回 15 个章节名，而不是知识点名：
-    - 章节是固定骨架，任何时候都有值，不会出现"空列表"；
-    - 知识点会随使用不断长出来，今天 3 条明天 10 条，拿它当"覆盖范围"会误导用户。
-    """
+    """返回 15 个章节名，作为界面上展示的课程覆盖范围。"""
     try:
         return [row.get("name") or row.get("id") for row in knowledge.chapter_candidates()]
     except Exception:

@@ -93,7 +93,7 @@ def _default_kp_ids() -> list[str]:
 
 
 def _safe_chapter_ids() -> list[str]:
-    """尝试读章节；库没建/空库时返回空集合，构造校验器不崩。"""
+    """尝试读章节；库没建或空库时返回空集合，构造校验器不抛异常。"""
     try:
         return _default_chapter_ids()
     except Exception:  # noqa: BLE001
@@ -101,7 +101,7 @@ def _safe_chapter_ids() -> list[str]:
 
 
 def _safe_kp_ids() -> list[str]:
-    """尝试读知识点；库没建/空库时返回空集合，构造校验器不崩。"""
+    """尝试读知识点；库没建或空库时返回空集合，构造校验器不抛异常。"""
     try:
         return _default_kp_ids()
     except Exception:  # noqa: BLE001
@@ -109,30 +109,9 @@ def _safe_kp_ids() -> list[str]:
 
 
 def make_intake_validator(allowed_kp_ids: Any = None) -> Callable[[Any], str | None]:
-    """构造「错题抽取」校验器。
+    """构造错题抽取校验器。
 
-    参数
-        allowed_kp_ids    可选的现有知识点 id；不传时尝试读库，读不到按空集合处理
-
-    15 个章节由 _safe_chapter_ids() 内部尝试从 knowledge.chapter_candidates() 取；
-    库没建/空库时按空集合处理，构造阶段不抛异常，非法项由校验器给出清晰错误。
-
-    返回
-        一个函数：输入模型解析后的 dict，合规返回 None，
-        不合规返回一句中文错误描述（会被回喂给模型重试）。
-
-    校验顺序固定：
-        ① 是不是 JSON 对象
-        ② 缺哪些必填字段（一次列全）
-        ③ question_text 非空
-        ④ solution_steps 是非空数组
-        ⑤ knowledge_ids 是数组、最多 3 个、每一项都在候选集里
-        ⑥ new_concepts 的 chapter_id 在 15 章内
-        ⑦ difficulty / error_type 在枚举里
-        ⑧ confidence 是 0~1 的数字
-
-    🔴 knowledge_ids 越界是最关键的一条：如果允许模型自由发明知识点 id，
-       「不定积分」「不定的积分」「求不定积分」会各建一条，掌握度统计作废。
+    返回的函数接收模型输出的 dict：合规返回 None，否则返回一句中文原因，用于回喂模型重试。
     """
     if allowed_kp_ids is None:
         allowed_kp_ids = _safe_kp_ids()
@@ -225,7 +204,7 @@ def make_intake_validator(allowed_kp_ids: Any = None) -> Callable[[Any], str | N
         try:
             confidence_value = float(confidence)
         except (TypeError, ValueError, OverflowError):
-            # 极大整数转 float 会 OverflowError；仍然按「不是合法数字」处理，别让校验器自己崩。
+            # 极大整数转 float 会 OverflowError；仍然按「不是合法数字」处理，避免校验器抛出异常。
             return f"confidence 必须是 0~1 之间的数字，实际 {confidence!r}"
         if not math.isfinite(confidence_value) or not 0 <= confidence_value <= 1:
             return f"confidence 必须是 0~1 之间的数字，实际 {confidence!r}"
@@ -239,22 +218,7 @@ def make_practice_validator(
     allowed_chapter_ids: Any = None,
     expected_min: int = 1,
 ) -> Callable[[Any], str | None]:
-    """构造「练习出题」校验器。
-
-    参数
-        allowed_chapter_ids  可选的 15 个章节 id；不传时尝试读库，读不到按空集合
-        expected_min         至少几道题；默认 1
-
-    输入形状
-        列表 / 元组，或 {"items": [...]}，或单个题目对象。
-        兼容这三种是因为模型可能返回数组，也可能按 json_mode 包一层。
-
-    返回
-        合规 None；不合规返回中文错误串，供 llm_client 回喂重试。
-
-    🔴 kp_ids 必须在现有知识点候选集里，否则练完写 practice_log 会撞外键；
-       库没建/空库时按空集合处理，构造阶段不崩，非法项由校验器报错。
-    """
+    """构造练习出题校验器，检查题型、选项、答案、知识点、章节与难度。"""
     if allowed_chapter_ids is None:
         allowed_chapter_ids = _safe_chapter_ids()
     allowed_chapters = {str(chapter_id) for chapter_id in allowed_chapter_ids}

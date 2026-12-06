@@ -24,18 +24,13 @@ except Exception:  # noqa: BLE001 —— 未落地 / 导入期报错都退兜底
 # 注入阈值 —— 改这两个数只影响提示词长度，不影响数据
 # ============================================================
 
-#: 知识点候选的注入总量阈值。
-#: 库里 ≤ 这个数时全量注入（最简单也最准，几十个知识点约几百 token）；
-#: 超过之后改按题干相关性取前 _KP_INJECT_LIMIT 条，
-#: 避免提示词随知识点增长无限膨胀、模型在长列表里挑错。
+#: 知识点候选注入阈值：库小于该数量时全量注入，超过后按题干相关性取前 _KP_INJECT_LIMIT 条。
 _KP_INJECT_ALL_BELOW = 80
 
 #: 超过阈值时注入的条数上限（约 300 token）
 _KP_INJECT_LIMIT = 30
 
-#: 是否按"题干内容"做错题去重。
-#: True  → 同一道题重复录入会合并成一行，error_count +1（走 db.upsert_wrong_question_by_source）
-#: False → 每次都插一条新记录
+#: 是否按题干内容去重：True 时同一题只累加 error_count，False 时每次新建记录。
 _DEDUPE_BY_CONTENT = True
 
 #: 两个枚举顺序固定，改动需同步校验器与界面
@@ -113,10 +108,7 @@ def _degraded(reason: str, source: str = "text", *, looks_correct: bool = False)
 # ============================================================
 # 校验器
 # ============================================================
-#: 默认使用 app/schemas.py 的 make_intake_validator。
-#: 本文件的 _build_validator() 只在「schemas 导入失败」或「构造时读不到章节/知识点」时兜底。
-#: ⚠️ 两条路径的拦截项必须一致；app/schemas.py 只要求 solution_steps 是非空数组，
-#:    本文件兜底版要求 ≥2 步，更严，但只在兜底时生效。
+#: 默认使用 app/schemas.py 的校验器；本文件的 _build_validator() 仅在导入失败时兜底。
 
 
 def _make_validator(
@@ -258,12 +250,7 @@ _MINUS_RE = re.compile(r"[−–]")
 
 
 def _normalize_answer(text: str) -> str:
-    """把答案规范化到可直接字符串比较的程度。
-
-    只做"显然等价"的变换：去空格、统一乘号/减号、小写、去掉句末句号。
-    🔴 不做数学等价判断（x(x-1)e^x 与 (x-1)e^x 等价，但这里比不出来）——
-       宁可漏判"做对"，也不要误判，否则真正做错的题会被拦在错题本外。
-    """
+    """把答案归一化，方便直接比较。"""
     value = (text or "").strip().lower()
     value = _SPACE_RE.sub("", value)
     value = _MULTIPLY_RE.sub("*", value)
@@ -415,7 +402,7 @@ def analyze_text(
     except llm_client.LLMError as exc:
         # exc 的 message 已经是给用户看的人话；技术细节在 llm_client 里已写 stderr
         return _degraded(str(exc), source="text")
-    except Exception as exc:  # noqa: BLE001 —— 界面没有 try，任何异常都会白屏
+    except Exception as exc:  # noqa: BLE001 —— 界面未捕获异常，出错会导致页面报错
         _warn(f"识别过程出错：{type(exc).__name__}: {exc}")
         return _degraded("这次没能识别出来，请手工填写。", source="text")
 
@@ -474,12 +461,7 @@ def analyze_image(image_bytes: bytes, extra_note: str = "") -> IntakeDraft:
 # 对外接口：落库
 # ============================================================
 def _resolve_kp_ids(draft: Any) -> list[str]:
-    """把草稿上的知识点变成库里真实存在的 id。
-
-    - knowledge_ids：用户/模型选中的已有知识点，过滤掉不存在的
-    - new_concepts：模型建议新建的，交给 find_or_create() 查重后决定复用还是新建
-      AI 输出不直接写库，由这里统一落库。
-    """
+    """把草稿中的知识点换成库中真实存在的 id：过滤不存在的，新建建议查重后决定。"""
     kp_ids: list[str] = []
 
     existing = {point["id"] for point in knowledge.all_knowledge_points() if point.get("id")}
@@ -515,17 +497,10 @@ def _content_key(question_text: str) -> str:
 
 
 def commit(draft: Any, image_path: str | None = None) -> int:
-    """🔴 用户确认后才落库的唯一入口，返回错题记录 id。
+    """用户确认后落库，返回错题记录 id。
 
-    流程：草稿上的知识点 → 真实 kp_id（必要时新建）→ 写 wrong_question + wq_kp。
-
-    🔴 疑似做对（looks_correct）时拒绝入库：
-       这道题本来就不是错题，收进错题本只会污染"该练什么"的推荐。
-       抛 ValueError 让界面显示原因 —— 这是最后一道防线。
-
-    ⚠️ 判定是**调用这一刻重新比一次**，而不是读草稿上的 looks_correct 快照。
-       原因：用户可能在表单里改过答案，快照会过期；
-       改了之后两边不再相等，就应该允许入库（比如他想收录另一种解法）。
+    草稿中的知识点先解析为真实 id，再写入 wrong_question 与 wq_kp。
+    学生答案与参考答案一致时抛 ValueError，避免把做对的题收进错题本。
     """
     student_answer = (getattr(draft, "student_answer", "") or "").strip()
     correct_answer = (getattr(draft, "correct_answer", "") or "").strip()

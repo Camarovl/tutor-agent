@@ -1,37 +1,18 @@
 """离线自检 —— 不联网、不需要模型服务，先确认核心逻辑正常。
 
-
 用法：
-
     python tests/offline_check.py
 
-覆盖范围（
+覆盖：
+    □ 数据文件：章节与题库的结构、章节引用
+    □ 数据库：六张表、外键开关、孤儿引用、题库引用
+    □ 校验器：错题抽取与练习出题的非法输入拦截
+    □ 掌握度：三因子、封顶、四档、排序与 weak_points
+    □ 指标卡 / 出题 / 判分 / 回写
+    □ 配置缺失时的降级、落库链路与错题去重
 
-    □ 知识框架数据 data/chapters.json 能加载、条数与 id 规范
-    □ 题库数据 data/question_bank.json 能加载、结构/章节引用合法
-    □ schema.sql 能建出六张表，且每个连接的外键开关真的生效
-    □ 真实 data/app.db 存在时：表齐全、章节一致、无孤儿引用、题库引用能找到
-    □ 错题抽取校验器：非法 JSON/缺字段/越界 id/错误枚举/越界 confidence 都被拦住
-    □ 未配置密钥：明确列出缺项，is_configured() 为 False，且不抛异常
-    □ 降级链路：假模型连续失败 → 带原因重试 2 次 → 降级（并验证第 2 次成功即采用）
-    □ 落库链路：已有 id 过滤、new_concepts 查重、非法章节/ID 丢弃后写入临时库
-    □ 掌握度：LEFT JOIN 全量、三因子、最终封顶、四档、排序、weak_points
-    □ 练习校验器：题型/选项/答案/kp_ids/章节/难度
-    □ 指标卡/出题/判分/回写：summary_text 6 键、题库选池、grade、record_result
-
-输出每项一行 ✅/❌/⏭，最后一行总计；有真实失败退出码非 0，跳过不算失败。
-
-🟢 干净 clone（没有 data/app.db）也能跑：
-    脚本在 data/_offline_work_<pid>.db 建临时库，所有业务/校验测试都在临时库上跑；
-    只依赖真实库的一致性检查标 ⏭ 跳过并打印原因。跑过 seed_data.py 后再跑，这些项变 ✅。
-    🔴 自检不会写 data/app.db，只读它；临时库跑完删除。
-
-🔴 本项目没有「知识点数据文件」—— 知识点是运行时从真实错题里长出来的
-（见 docs/design.md）。这里检查的是章节抽屉（data/chapters.json）、题库，
-以及数据库里已经长出来的知识点。
-
-Windows 中文控制台默认 GBK，打印 ✅/❌ 会抛 UnicodeEncodeError 导致退出码 1，
-所以开头先 reconfigure。脚本不 import streamlit / pandas，保持离线可跑。
+干净 clone（没有 data/app.db）也能跑：业务测试使用临时库，只依赖真实库的检查会跳过；
+跑过 seed_data.py 后会真正校验。自检不写 data/app.db，临时库用完删除。
 """
 
 from __future__ import annotations

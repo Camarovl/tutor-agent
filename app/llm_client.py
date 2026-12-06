@@ -394,7 +394,7 @@ _VISION_UNSUPPORTED_HINTS = (
     "无法识别图片",
 )
 
-#: 图片字节头 → MIME。只判最常见的两种，判不出就按 png 试（错了模型会报错，不会静默错）
+#: 图片字节头 → MIME。按 png / jpeg / gif 三种字节头判断，判不出就按 png 试（错了模型会报错，不会静默错）
 _MAGIC_PNG = b"\x89PNG\r\n\x1a\n"
 _MAGIC_JPEG = b"\xff\xd8\xff"
 _MAGIC_GIF = b"GIF8"

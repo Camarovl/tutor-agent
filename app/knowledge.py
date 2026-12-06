@@ -140,7 +140,7 @@ def find_or_create(
         if _core(r["name"]) == target_core or _is_same_concept(name, r["name"]):
             return r["id"]
 
-    # ④ 都没命中 → 新建
+    # ③ 都没命中 → 新建
     new_id = _make_kp_id(name)
     try:
         db.insert_kp(new_id, name, chapter_id, context, "intake")

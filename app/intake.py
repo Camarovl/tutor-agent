@@ -14,7 +14,9 @@ from typing import Any, Callable
 from app import db, knowledge, llm_client, prompts
 
 #: app/schemas.py 的校验器。导入失败不影响本模块可用性 ——
-#: 退回到本文件的 _build_validator() 兜底，拦截项与 app/schemas.py 保持一致。
+#: 退回到本文件的 _build_validator() 兜底。注意它与主校验器不完全一致：
+#:   兜底校验器要求 correct_answer 非空、solution_steps ≥2 步，且不检查缺失字段；
+#:   主校验器（app/schemas.py）允许空答案、检查全部必填字段、只要求步骤非空。
 try:
     from app.schemas import make_intake_validator as _schemas_make_intake_validator
 except Exception:  # noqa: BLE001 —— 未落地 / 导入期报错都退兜底
@@ -46,7 +48,7 @@ DIFFICULTIES = ("easy", "medium", "hard")
 #: knowledge_ids 最多几个
 _MAX_KNOWLEDGE_IDS = 3
 
-#: solution_steps 最少几步（少于这个数视为识别失败，会被校验器打回）
+#: solution_steps 最少几步（仅兜底校验器使用；主校验器只要求非空数组）
 _MIN_SOLUTION_STEPS = 2
 
 
@@ -74,6 +76,7 @@ class IntakeDraft:
     note: str = ""
 
     #: 扩展字段（界面目前不读）：学生答案与参考答案看起来一致时置 True。
+#: 注意 commit() 不读取这个字段，它按当前答案重新判定；这里只作为草稿阶段的参考标记。
     #: commit() 用它拒绝「看起来已经做对」的题入库。
     looks_correct: bool = False
 
@@ -128,7 +131,10 @@ def _build_validator(
     allowed_kp_ids: set[str],
     allowed_chapter_ids: set[str],
 ) -> Callable[[dict], str | None]:
-    """本地校验器：拦截项与 app/schemas.py 保持一致。
+    """本地校验器：仅在 app/schemas.py 不可用时启用。
+
+    它比主校验器更严：要求 correct_answer 非空、solution_steps 至少 _MIN_SOLUTION_STEPS 步，
+    且不检查缺失字段。
 
     返回 None 表示合规；返回字符串表示不合规，这个字符串会被 chat() 回喂给模型重试。
     消息要写成"模型看得懂的指令"，不是给人看的报错。

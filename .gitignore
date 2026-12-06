@@ -26,3 +26,6 @@ Thumbs.db
 # 日志与临时文件
 *.log
 tmp/
+
+# 提交材料（本地生成，不入库）
+submission/

@@ -225,6 +225,7 @@ class IntakeDraft:
     source: str = "text"
     degraded: bool = False
     note: str = ""
+    looks_correct: bool = False
 
 
 # ============================================================
@@ -277,6 +278,7 @@ def summary_text() -> dict:
     real = _real("app.profile", "summary_text")
     if real is not None:
         return real()
+    # 示例实现使用固定数字，仅用于演示指标卡；真实模式以数据库统计为准
     rows = _STUB_MASTERY_ROWS
     return {
         "kp_total": len(rows),
@@ -482,7 +484,7 @@ def is_configured() -> bool:
 def missing_config_keys() -> list[str]:
     """缺哪几项，缺就返回名字（侧边栏直接列给用户看）。"""
     _load_dotenv_if_possible()
-    return [k for k in REQUIRED_ENV if not os.getenv(k)]
+    return [k for k in REQUIRED_ENV if not (os.getenv(k) or "").strip()]
 
 
 def _load_dotenv_if_possible() -> None:

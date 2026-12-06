@@ -332,7 +332,7 @@ def _sidebar() -> None:
 # ① 知识点问答
 # ============================================================
 def _tab_qa() -> None:
-    st.subheader("知识点问答")
+    st.subheader("① 知识点问答")
     st.caption("回答固定四段：一句话定义 / 通俗解释 / 具体例子 / 常见误区　｜　越界问题会被礼貌拒绝")
 
     with st.container(border=True):
@@ -386,7 +386,7 @@ def _tab_qa() -> None:
 # ② 错题录入
 # ============================================================
 def _tab_intake() -> None:
-    st.subheader("错题录入")
+    st.subheader("② 错题录入")
     st.caption("第一步：把做错的题交进来（手输或拍照）→ 第二步：核对识别结果、改错、确认入库")
 
     if st.session_state.get("intake_flash"):

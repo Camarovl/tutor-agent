@@ -160,7 +160,7 @@ def answer(
 
 
 def list_subject_topics() -> list[str]:
-    """返回 15 个章节名，作为界面上展示的课程覆盖范围。"""
+    """返回 15 个章节名，作为界面上展示的课程覆盖范围（界面当前未调用，保留为扩展）。"""
     try:
         return [row.get("name") or row.get("id") for row in knowledge.chapter_candidates()]
     except Exception:

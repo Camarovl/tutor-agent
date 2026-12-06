@@ -18,7 +18,7 @@ COPY . .
 
 # 数据文件（chapters / question_bank / demo_wrong_questions）与数据库同放在 data/，
 # 而 data/ 会被卷挂载覆盖。这里在镜像里留一份副本，启动时若卷是空的就补回去。
-RUN mkdir -p /opt/seeddata /app/data /app/assets/uploads \
+RUN mkdir -p /opt/seeddata /app/data \
     && cp /app/data/*.json /opt/seeddata/
 
 VOLUME ["/app/data"]

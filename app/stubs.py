@@ -225,6 +225,8 @@ class IntakeDraft:
     source: str = "text"
     degraded: bool = False
     note: str = ""
+    in_scope: bool = True
+    scope_reason: str = ""
     looks_correct: bool = False
 
 
@@ -380,6 +382,8 @@ def _stub_draft(q: str, s: str, c: str, source: str) -> IntakeDraft:
         source=source,
         degraded=False,
         note="示例识别结果，请逐项核对后确认入库。",
+        in_scope=True,
+        scope_reason="",
     )
 
 

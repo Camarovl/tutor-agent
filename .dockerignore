@@ -9,8 +9,6 @@ venv/
 data/*.db
 data/*.db-journal
 data/*.sqlite3
-assets/uploads/*
-!assets/uploads/.gitkeep
 .idea/
 .vscode/
 *.log

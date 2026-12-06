@@ -299,7 +299,7 @@ def check_validators(report: Report, chapters: list[dict] | None) -> None:
     missing_payload.pop("confidence")
     missing_payload.pop("error_type")
 
-    # 覆盖错题抽取校验器的 9 条拦截项 + 6 个类型/正向用例。
+    # 覆盖错题抽取校验器的 14 条拦截项 + 1 个合法用例。
     cases = [
         ("合法草稿", dict(base), None),
         ("不是 JSON 对象", ["not", "a", "dict"], ("JSON 对象",)),
@@ -1031,7 +1031,7 @@ def check_profile_flow(report: Report, chapters: list[dict] | None) -> None:
     if not isinstance(summary.get("llm_calls"), int) or not isinstance(summary.get("llm_tokens"), int):
         problems.append("llm_calls / llm_tokens 不是整数")
 
-    # build_practice_session：题库有 3 题，kp 必须都能在库里找到
+    # build_practice_session：请求出 3 题，kp 必须都能在库里找到
     try:
         items, note = profile.build_practice_session(3)
     except Exception as exc:  # noqa: BLE001

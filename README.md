@@ -62,7 +62,7 @@ app/
   llm_client.py     🔴 全项目唯一允许发网络请求的文件
   prompts.py        所有提示词集中在这里
   schemas.py        校验大模型返回的 JSON 是否合规
-  db.py             🔴 全项目唯一碰数据库的文件，SQL 一律 ? 参数化
+  db.py             🔴 业务代码唯一碰数据库，SQL 一律 ? 参数化（测试有例外）
   knowledge.py      知识点的查找 / 相似度匹配 / 新建挂靠
   qa.py             ① 知识点问答
   intake.py         ② 错题录入与归类

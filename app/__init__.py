@@ -13,4 +13,5 @@ __all__ = [
     "intake",
     "profile",
     "stubs",
+    "ui_theme",
 ]

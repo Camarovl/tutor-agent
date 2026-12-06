@@ -271,11 +271,11 @@
   },
   {
     "question_text": "交换积分次序：$\\int_0^1 dx\\int_x^1 f(x,y)\\,dy$",
-    "student_answer": "$\\int_0^1 dy\\int_0^y f\\,dx$",
-    "correct_answer": "$\\int_0^1 dy\\int_y^1 f\\,dx$",
+    "student_answer": "$\\int_0^1 dy\\int_y^1 f\\,dx$",
+    "correct_answer": "$\\int_0^1 dy\\int_0^y f\\,dx$",
     "solution_steps": [
-      "区域是 0≤x≤y≤1",
-      "先对 x 积时 x 从 y 到 1"
+      "区域是 0≤x≤y≤1：x 从 0 到 1，y 从 x 到 1",
+      "交换后先对 x 积：固定 y 时 x 从 0 到 y，所以是 ∫0^1 dy ∫0^y f dx"
     ],
     "kp": [
       "二重积分交换次序",

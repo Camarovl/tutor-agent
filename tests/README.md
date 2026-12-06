@@ -23,12 +23,12 @@ python tests/offline_check.py
 
 ## 覆盖范围（19 项）
 
-- **数据文件**：`data/chapters.json` 的 15 个归类抽屉、`data/question_bank.json` 的题目结构
+- **数据文件**：`data/chapters.json` 的 15 个教材章节、`data/question_bank.json` 的题目结构
 - **建表与连接**：`schema.sql` 六张表、每个连接的外键开关；`data/app.db` 存在时可读
 - **数据一致性**：真实库存在时，章节与 `data/chapters.json` 一致、各表条数
 - **孤儿引用**：`PRAGMA foreign_key_check` + 题库 `kp_ids` 是否都能在数据库找到
 - **知识点**：只统计运行时生成的知识点，不检查预置知识点文件（设计如此）
-- **错题抽取校验器**：14 条拦截项 + 1 个合法用例，共 15 个用例
+- **错题抽取校验器**：17 条拦截项 + 1 个合法用例，共 18 个用例
 - **练习校验器**：题型、选项、答案、`kp_ids`、章节、难度共 12 个用例
 - **配置缺失**：三项必填清空时返回缺项、`is_configured()` 为 False，且不抛异常
 - **降级链路**：假模型连续失败 → 带原因重试 2 次 → 降级；第 2 次合格即采用

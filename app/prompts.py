@@ -133,6 +133,8 @@ _INTAKE_RULES = """你是错题录入助手。学生做过的一道题（做错�
 - difficulty      easy / medium / hard 之一
 - error_type      下面五选一
 - confidence      0 到 1 之间的小数，表示你这次抽取的把握
+- in_scope        这道题是否属于高等数学，true 或 false（按【章节候选】的 15 个章节判断）
+- scope_reason    一句话说明为什么属于/不属于；in_scope 为 false 时必填
 
 【error_type 判别】
 - concept_confusion  公式或定义用错（例：把洛必达法则用在不是 0/0、∞/∞ 的极限上）
@@ -148,6 +150,11 @@ _INTAKE_RULES = """你是错题录入助手。学生做过的一道题（做错�
 4. 学生答案与参考答案完全一致时（看起来其实做对了），error_type 仍然填 unknown，
    并在 correct_answer 填写你算出的正确结果 —— 界面会提示用户核对，不会自动归档。
 5. 公式用 LaTeX；不要写大段分析，JSON 越紧凑越好。
+6. 🔴 本系统只收录高等数学题。若题目属于线性代数、概率论与数理统计、离散数学、
+   复变函数、数值分析等课程（例：矩阵运算、行列式、克拉默法则、特征值、条件概率），
+   in_scope 填 false，knowledge_ids 与 new_concepts 都填 []，scope_reason 写明原因。
+   高等数学里的「雅可比矩阵」「系数矩阵」「线性微分方程」等仍算范围内，填 true。
+   拿不准时填 false 并说明原因，交给人工判断。
 """
 
 #: 给 llm_client 重试时用的结构提示（chat(schema_hint=...)）。只在模型输出不合规时才会被拼进对话。
@@ -157,7 +164,7 @@ INTAKE_SCHEMA_HINT = (
     '"new_concepts": [{"name": str, "chapter_id": str}], '
     '"difficulty": "easy|medium|hard", '
     '"error_type": "concept_confusion|calculation_error|method_wrong|incomplete|unknown", '
-    '"confidence": 0.0~1.0}'
+    '"confidence": 0.0~1.0, "in_scope": true, "scope_reason": str}'
 )
 
 _INTAKE_IMAGE_USER_TEXT = """请把图片里的这道题整理成 JSON。

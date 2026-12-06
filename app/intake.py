@@ -75,9 +75,12 @@ class IntakeDraft:
     degraded: bool = False
     note: str = ""
 
-    #: 扩展字段（界面目前不读）：学生答案与参考答案看起来一致时置 True。
-#: 注意 commit() 不读取这个字段，它按当前答案重新判定；这里只作为草稿阶段的参考标记。
-    #: commit() 用它拒绝「看起来已经做对」的题入库。
+    #: 范围判定：模型判断本题是否属于高等数学；false 时 commit() 拒绝入库。
+    in_scope: bool = True
+    scope_reason: str = ""
+
+    #: 扩展字段（界面不读）：学生答案与参考答案看起来一致时置 True。
+    #: commit() 不读取这个字段，它按当前答案重新判定。
     looks_correct: bool = False
 
 
@@ -332,6 +335,15 @@ def _draft_from_data(
         confidence = 0.0
     confidence = min(max(confidence, 0.0), 1.0)
 
+    in_scope = data.get("in_scope")
+    in_scope = in_scope if isinstance(in_scope, bool) else True
+    scope_reason = _as_str(data.get("scope_reason"))
+    if not in_scope:
+        notes.append(
+            "模型判定这道题不属于高等数学"
+            + (f"：{scope_reason}" if scope_reason else "")
+        )
+
     final_question = _as_str(data.get("question_text")) or question_text
     final_student = _as_str(data.get("student_answer")) or student_answer
     final_correct = _as_str(data.get("correct_answer")) or correct_answer
@@ -356,6 +368,8 @@ def _draft_from_data(
         source=source,
         degraded=False,
         note="；".join(notes),
+        in_scope=in_scope,
+        scope_reason=scope_reason,
         looks_correct=looks_correct,
     )
 
@@ -519,6 +533,14 @@ def commit(draft: Any, image_path: str | None = None) -> int:
     question_text = (getattr(draft, "question_text", "") or "").strip()
     if not question_text:
         raise ValueError("题干为空，不能入库。")
+
+    if not getattr(draft, "in_scope", True):
+        reason = (getattr(draft, "scope_reason", "") or "").strip()
+        raise ValueError(
+            "这道题被判定为不属于高等数学范围"
+            + (f"（{reason}）" if reason else "")
+            + "，不能入库。"
+        )
 
     kp_ids = _resolve_kp_ids(draft)
     if not kp_ids:

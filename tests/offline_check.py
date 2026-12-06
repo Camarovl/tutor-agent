@@ -293,13 +293,14 @@ def check_validators(report: Report, chapters: list[dict] | None) -> None:
         "difficulty": "easy",
         "error_type": "method_wrong",
         "confidence": 0.82,
+        "in_scope": True,
     }
 
     missing_payload = dict(base)
     missing_payload.pop("confidence")
     missing_payload.pop("error_type")
 
-    # 覆盖错题抽取校验器的 14 条拦截项 + 1 个合法用例。
+    # 覆盖错题抽取校验器的 17 条拦截项 + 1 个合法用例。
     cases = [
         ("合法草稿", dict(base), None),
         ("不是 JSON 对象", ["not", "a", "dict"], ("JSON 对象",)),
@@ -357,6 +358,17 @@ def check_validators(report: Report, chapters: list[dict] | None) -> None:
             "confidence 不是数字",
             {**base, "confidence": "0.8"},
             ("confidence",),
+        ),
+        (
+            "in_scope 缺失",
+            {k: v for k, v in base.items() if k != "in_scope"},
+            ("in_scope",),
+        ),
+        ("in_scope 不是布尔", {**base, "in_scope": "yes"}, ("in_scope",)),
+        (
+            "不属于高数但缺原因",
+            {**base, "in_scope": False},
+            ("scope_reason",),
         ),
     ]
 
@@ -516,6 +528,7 @@ def check_retry_chain(report: Report, chapters: list[dict] | None) -> None:
         "difficulty": "easy",
         "error_type": "method_wrong",
         "confidence": 0.82,
+        "in_scope": True,
     }
     missing = dict(valid)
     missing.pop("error_type")
@@ -1243,6 +1256,7 @@ def check_empty_factories(report: Report) -> None:
                 "difficulty": "easy",
                 "error_type": "unknown",
                 "confidence": 0.5,
+                "in_scope": True,
             }
         )
         practice_error = practice(

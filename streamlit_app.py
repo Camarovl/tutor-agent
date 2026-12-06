@@ -495,6 +495,15 @@ def _tab_intake() -> None:
     if draft.note:
         st.caption(f"识别备注：{draft.note}")
 
+    in_scope = getattr(draft, "in_scope", True)
+    scope_reason = (getattr(draft, "scope_reason", "") or "").strip()
+    if not in_scope:
+        st.error(
+            "模型判定这道题不属于高等数学范围"
+            + (f"：{scope_reason}" if scope_reason else "。")
+            + "　请改用手输本课程的题目，这道题不能入库。"
+        )
+
     kp_ids, kp_labels = _kp_options()
     if not kp_ids:
         st.caption("系统里还没有可用的知识点。")
@@ -569,7 +578,9 @@ def _tab_intake() -> None:
             )
             st.caption("已存在于库里的会自动识别复用，不会重复创建")
 
-        submitted = st.button("确认入库", type="primary", key=f"i{seq}_submit")
+        submitted = st.button(
+            "确认入库", type="primary", key=f"i{seq}_submit", disabled=not in_scope
+        )
 
     if submitted:
         if error_unknown and not error_type:
@@ -596,6 +607,8 @@ def _tab_intake() -> None:
             difficulty=difficulty,
             source=getattr(draft, "source", "text") or "text",
             degraded=False,
+            in_scope=in_scope,
+            scope_reason=scope_reason,
         )
         try:
             backend.commit(draft_out)  # 入库成功；提示里不出现数据库 id

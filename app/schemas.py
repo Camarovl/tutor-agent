@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 from typing import Any, Callable
 
-#: 模型必须输出的 9 个字段。缺任何一个都算不合格。
+#: 模型必须输出的 10 个字段。缺任何一个都算不合格。
 REQUIRED_FIELDS = (
     "question_text",
     "student_answer",
@@ -19,6 +19,7 @@ REQUIRED_FIELDS = (
     "difficulty",
     "error_type",
     "confidence",
+    "in_scope",
 )
 
 DIFFICULTIES = ("easy", "medium", "hard")
@@ -127,6 +128,14 @@ def make_intake_validator(allowed_kp_ids: Any = None) -> Callable[[Any], str | N
         missing = [name for name in REQUIRED_FIELDS if name not in data]
         if missing:
             return "缺少必填字段：" + "、".join(missing)
+
+        # ②-1 范围判定：必须是布尔；判 false 时必须说明原因
+        if not isinstance(data.get("in_scope"), bool):
+            return "in_scope 必须是 true 或 false"
+        if data["in_scope"] is False:
+            reason = str(data.get("scope_reason") or "").strip()
+            if not reason:
+                return "in_scope 为 false 时，scope_reason 要写一句原因"
 
         # ③ 题干必须有内容；空白串也算空。
         question_text = data["question_text"]
